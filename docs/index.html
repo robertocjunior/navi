@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>navi — Terminal file manager for Linux and WSL</title>
+  <meta name="description" content="A terminal file manager for Linux and WSL with full mouse support and familiar desktop conventions. Single static binary, no runtime dependencies.">
+  <style>
+    :root {
+      --bg: #0D1114;
+      --surface: #11161A;
+      --surface-alt: #161C21;
+      --border: #26303A;
+      --border-strong: #35424F;
+      --text: #DCE3EA;
+      --muted: #88939E;
+      --accent: #3582BD;
+      --selected: #1F4E73;
+      --good: #04B575;
+      --warn: #E5C07B;
+      --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      border-radius: 0;
+    }
+
+    html {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    code, pre, kbd {
+      font-family: var(--mono);
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    /* Header */
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .brand-meta {
+      color: var(--muted);
+    }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .site-nav a {
+      color: var(--muted);
+    }
+
+    .site-nav a:hover {
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    /* Sections */
+    .section {
+      padding: 28px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 0 0 16px 0;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text);
+    }
+
+    .section-note {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Hero & Install */
+    .hero h1 {
+      margin: 0 0 10px 0;
+      font-size: 24px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .hero p {
+      margin: 0 0 18px 0;
+      max-width: 68ch;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .install-box {
+      display: flex;
+      align-items: stretch;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      margin-bottom: 10px;
+    }
+
+    .install-cmd {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 14px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .install-prompt {
+      color: var(--accent);
+      user-select: none;
+      margin-right: 8px;
+    }
+
+    .copy-btn {
+      flex: 0 0 auto;
+      padding: 0 16px;
+      border: 0;
+      border-left: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      background: var(--selected);
+      color: #FFFFFF;
+    }
+
+    .copy-btn.copied {
+      background: var(--good);
+      color: #FFFFFF;
+    }
+
+    .install-meta {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .install-meta-links {
+      margin-top: 4px;
+    }
+
+    .install-meta code {
+      color: var(--text);
+    }
+
+    /* Interactive TUI Preview */
+    .tui-wrap {
+      margin-top: 22px;
+    }
+
+    .tui {
+      position: relative;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text);
+      outline: none;
+      user-select: none;
+    }
+
+    .tui:focus {
+      border-color: var(--accent);
+    }
+
+    .tui-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      flex-wrap: wrap;
+    }
+
+    .tui-top-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .tui-brand {
+      padding: 1px 7px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .tui-nav-btns {
+      display: inline-flex;
+      border: 1px solid var(--border);
+    }
+
+    .tui-nav-btn {
+      border: 0;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 1px 7px;
+      cursor: pointer;
+    }
+
+    .tui-nav-btn:last-child {
+      border-right: 0;
+    }
+
+    .tui-nav-btn:hover:not(:disabled) {
+      background: var(--selected);
+      color: #FFFFFF;
+    }
+
+    .tui-nav-btn:disabled {
+      color: var(--muted);
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .tui-crumbs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .tui-crumb {
+      background: transparent;
+      border: 0;
+      padding: 0 2px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .tui-crumb:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .tui-search {
+      padding: 1px 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      min-width: 170px;
+    }
+
+    .tui-panes {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 230px;
+    }
+
+    .tui-tree {
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tui-pane-head {
+      padding: 5px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--surface);
+    }
+
+    .tui-tree-list {
+      padding: 4px 0;
+      flex: 1;
+    }
+
+    .tui-tree-row {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      padding: 2px 10px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tui-tree-row:hover {
+      background: var(--surface-alt);
+    }
+
+    .tui-tree-row.active {
+      background: var(--selected);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .tui-tree-row.muted {
+      color: var(--muted);
+      cursor: default;
+    }
+
+    .tui-tree-row.muted:hover {
+      background: transparent;
+    }
+
+    .tui-list {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .tui-list-head,
+    .tui-file-row {
+      display: grid;
+      grid-template-columns: minmax(140px, 1fr) 82px 144px;
+      gap: 8px;
+      padding: 2px 10px;
+      align-items: center;
+    }
+
+    .tui-list-head {
+      padding-top: 5px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .tui-list-head span:nth-child(2),
+    .tui-file-row span:nth-child(2) {
+      text-align: right;
+    }
+
+    .tui-file-rows {
+      padding: 4px 0;
+      flex: 1;
+    }
+
+    .tui-file-row {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .tui-file-row:hover {
+      background: var(--surface-alt);
+    }
+
+    .tui-file-row.selected {
+      background: var(--selected);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .tui-file-row .col-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tui-file-row .col-dir {
+      color: var(--warn);
+    }
+
+    .tui-file-row.selected .col-dir,
+    .tui-file-row.selected .col-meta {
+      color: #FFFFFF;
+    }
+
+    .tui-file-row .col-meta {
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .tui-status {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 10px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      background: var(--surface);
+    }
+
+    .tui-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 10px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 12px;
+    }
+
+    .tui-details {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .tui-details strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .tui-help-btn {
+      flex: 0 0 auto;
+      padding: 1px 8px;
+      border: 0;
+      background: var(--good);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tui-help-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    /* Help Modal Overlay inside TUI */
+    .tui-help-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(13, 17, 20, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      z-index: 10;
+    }
+
+    .tui-help-backdrop.open {
+      display: flex;
+    }
+
+    .tui-help-box {
+      width: 100%;
+      max-width: 680px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      padding: 12px 16px;
+      font-size: 12px;
+    }
+
+    .tui-help-title {
+      margin: 0 0 10px 0;
+      font-weight: 700;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .tui-help-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 20px;
+      margin-bottom: 12px;
+    }
+
+    .tui-help-item {
+      display: grid;
+      grid-template-columns: 128px 1fr;
+      gap: 8px;
+    }
+
+    .tui-help-key {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .tui-help-desc {
+      color: var(--muted);
+    }
+
+    .tui-help-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+
+    .tui-close-btn {
+      padding: 2px 10px;
+      border: 0;
+      background: var(--good);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tui-caption {
+      margin: 8px 0 0 0;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Grids and Tables */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .grid-cell {
+      padding: 16px 18px;
+      border-right: 1px solid var(--border);
+    }
+
+    .grid-cell:last-child {
+      border-right: 0;
+    }
+
+    .grid-cell h3 {
+      margin: 0 0 10px 0;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .plain-list {
+      margin: 0;
+      padding-left: 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .plain-list li {
+      margin-bottom: 6px;
+    }
+
+    .plain-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    .plain-list code {
+      color: var(--text);
+      font-size: 12.5px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      margin-top: 18px;
+    }
+
+    .table-wrap.no-top {
+      margin-top: 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 8px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th:last-child, td:last-child {
+      border-right: 0;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    th {
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    td {
+      color: var(--muted);
+    }
+
+    td:first-child {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text);
+      overflow-x: auto;
+    }
+
+    .code-comment {
+      color: var(--muted);
+    }
+
+    .sub-heading {
+      margin: 18px 0 8px 0;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .prose {
+      margin: 0 0 12px 0;
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 74ch;
+    }
+
+    .prose:last-child {
+      margin-bottom: 0;
+    }
+
+    .prose code {
+      color: var(--text);
+      font-size: 12.5px;
+    }
+
+    /* Footer */
+    .site-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px;
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      color: var(--muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+
+    /* Responsive */
+    @media (max-width: 760px) {
+      .wrap {
+        border-left: 0;
+        border-right: 0;
+      }
+
+      .site-header,
+      .section,
+      .site-footer {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+
+      .tui-panes {
+        grid-template-columns: 1fr;
+      }
+
+      .tui-tree {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .tui-help-cols {
+        grid-template-columns: 1fr;
+      }
+
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+
+      .grid-cell {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .grid-cell:last-child {
+        border-bottom: 0;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .tui-list-head,
+      .tui-file-row {
+        grid-template-columns: 1fr 74px;
+      }
+
+      .tui-list-head span:nth-child(3),
+      .tui-file-row span:nth-child(3) {
+        display: none;
+      }
+
+      .tui-search {
+        display: none;
+      }
+
+      .install-box {
+        flex-direction: column;
+      }
+
+      .copy-btn {
+        border-left: 0;
+        border-top: 1px solid var(--border-strong);
+        padding: 8px 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <div class="brand">
+        <span class="badge">navi</span>
+        <span class="brand-meta">v0.1.0 · Linux / WSL</span>
+      </div>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#install">Install</a>
+        <a href="#features">Features</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#configuration">Configuration</a>
+        <a href="#security">Security</a>
+        <a href="https://github.com/robertocjunior/navi">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="section hero" id="install">
+      <h1>A terminal file manager that works the way you expect.</h1>
+      <p>
+        Two-pane file manager for Linux and WSL with full mouse support, desktop shortcuts,
+        and system integration. Compiled to a single static Go binary with no runtime dependencies.
+      </p>
+
+      <div class="install-box">
+        <div class="install-cmd" id="install-cmd"><span class="install-prompt">$</span>curl -fsSL https://raw.githubusercontent.com/robertocjunior/navi/main/install.sh | sh</div>
+        <button class="copy-btn" type="button" id="copy-btn">Copy</button>
+      </div>
+
+      <div class="install-meta">
+        <div>Linux x86_64 / arm64 (including WSL) · installs to <code>~/.local/bin</code> · verifies SHA-256 · no sudo</div>
+        <div class="install-meta-links">
+          Also available via <code>go install github.com/robertocjunior/navi@latest</code> or tarballs on
+          <a href="https://github.com/robertocjunior/navi/releases">GitHub Releases</a>.
+        </div>
+      </div>
+
+      <div class="tui-wrap">
+        <div class="tui" id="tui-preview" tabindex="0" aria-label="Interactive navi terminal preview">
+          <div class="tui-topbar">
+            <div class="tui-top-left">
+              <span class="tui-brand">navi</span>
+              <span class="tui-nav-btns">
+                <button class="tui-nav-btn" type="button" id="tui-back" title="Back (Alt+Left)" disabled>←</button>
+                <button class="tui-nav-btn" type="button" id="tui-fwd" title="Forward (Alt+Right)" disabled>→</button>
+                <button class="tui-nav-btn" type="button" id="tui-up" title="Up (Alt+Up)">↑</button>
+              </span>
+              <div class="tui-crumbs" id="tui-crumbs"></div>
+            </div>
+            <div class="tui-search" id="tui-search">Search projects</div>
+          </div>
+
+          <div class="tui-panes">
+            <div class="tui-tree">
+              <div class="tui-pane-head">Folders</div>
+              <div class="tui-tree-list" id="tui-tree-list"></div>
+            </div>
+            <div class="tui-list">
+              <div class="tui-list-head">
+                <span>Name ▲</span>
+                <span>Size</span>
+                <span>Date modified</span>
+              </div>
+              <div class="tui-file-rows" id="tui-file-rows"></div>
+            </div>
+          </div>
+
+          <div class="tui-status">
+            <span id="tui-counts">2 folders, 3 files</span>
+            <span>Ctrl+C copy · Ctrl+X cut · Esc clear</span>
+          </div>
+
+          <div class="tui-footer">
+            <div class="tui-details" id="tui-details"></div>
+            <button class="tui-help-btn" type="button" id="tui-help-btn">F1 Help</button>
+          </div>
+
+          <div class="tui-help-backdrop" id="tui-help-backdrop" role="dialog" aria-modal="true" aria-label="navi Help">
+            <div class="tui-help-box" id="tui-help-box">
+              <div class="tui-help-title">navi — Help</div>
+              <div class="tui-help-cols">
+                <div class="tui-help-item"><span class="tui-help-key">click in the tree</span><span class="tui-help-desc">opens the folder on the right</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">F2</span><span class="tui-help-desc">renames the item</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">double-click</span><span class="tui-help-desc">enters the folder / opens the file</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Delete</span><span class="tui-help-desc">moves to the Trash (Ctrl+Z undoes)</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">click and drag</span><span class="tui-help-desc">selects several items</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Shift+Delete</span><span class="tui-help-desc">deletes permanently (asks first)</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">right-click</span><span class="tui-help-desc">context menu (focused item or folder)</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Alt+Enter</span><span class="tui-help-desc">properties</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Ctrl+L</span><span class="tui-help-desc">edit the address bar</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Ctrl+F</span><span class="tui-help-desc">searches this folder and subfolders</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Alt+← / Alt+→</span><span class="tui-help-desc">back / forward</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Ctrl+Q</span><span class="tui-help-desc">quits</span></div>
+              </div>
+              <div class="tui-help-actions">
+                <button class="tui-close-btn" type="button" id="tui-help-close">Close</button>
+                <span class="tui-help-desc">Esc</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="tui-caption">Interactive preview. Click folders in the tree, select files, double-click to enter folders, or open F1 Help.</p>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <h2 class="section-title">Capabilities</h2>
+        <span class="section-note">Mouse and keyboard</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="grid-cell">
+          <h3>Navigation</h3>
+          <ul class="plain-list">
+            <li>Two-pane layout: expandable folder tree and directory listing with size and modification date.</li>
+            <li>Full mouse support: click, double-click, wheel scroll, drag-box selection, and right-click context menus.</li>
+            <li>History navigation (<code>Alt+←</code>, <code>Alt+→</code>, <code>Alt+↑</code>, and mouse side buttons).</li>
+            <li>Editable address bar (<code>Ctrl+L</code>) with Tab completion and WSL Windows path support (<code>C:\dev</code>).</li>
+            <li>Sort by name, size (with folder size calculation), or date; type-ahead jump.</li>
+            <li>Recursive search (<code>Ctrl+F</code>) with filters: <code>*.go</code>, <code>ext:pdf,docx</code>, <code>type:folder|file</code>, <code>size:&gt;10MB</code>, <code>"exact phrase"</code>.</li>
+          </ul>
+        </div>
+        <div class="grid-cell">
+          <h3>File operations</h3>
+          <ul class="plain-list">
+            <li>Copy, cut, and paste with progress reporting, cancellation, and conflict handling (Replace, Skip, Keep both).</li>
+            <li>Move to freedesktop Trash with undo (<code>Ctrl+Z</code>), or permanent deletion with confirmation.</li>
+            <li>New file, new folder, rename, ZIP compression, and ZIP/TAR archive extraction.</li>
+            <li>Properties dialog (<code>Alt+Enter</code>) with recursive folder size and editable Unix permissions.</li>
+            <li>Opens files with the Windows default application on WSL, or with a terminal editor (<code>nano</code> by default).</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 class="sub-heading">System integration (context menu)</h3>
+      <div class="table-wrap no-top">
+        <table>
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>WSL</th>
+              <th>Linux desktop</th>
+              <th>Linux console</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Open terminal here</td>
+              <td>New Windows Terminal tab</td>
+              <td>Default terminal emulator</td>
+              <td>Shell in the same terminal</td>
+            </tr>
+            <tr>
+              <td>Open in file manager</td>
+              <td>Windows Explorer</td>
+              <td><code>xdg-open</code></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Open in VS Code</td>
+              <td>VS Code (Remote WSL)</td>
+              <td><code>code</code></td>
+              <td>—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="shortcuts">
+      <div class="section-head">
+        <h2 class="section-title">Shortcuts &amp; CLI</h2>
+        <span class="section-note">Press F1 inside navi for the full list</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="grid-cell">
+          <h3>Common shortcuts</h3>
+          <div class="table-wrap no-top">
+            <table>
+              <tbody>
+                <tr><td><kbd>Tab</kbd></td><td>Switch between folder tree and file list</td></tr>
+                <tr><td><kbd>Ctrl+L</kbd></td><td>Edit the address bar</td></tr>
+                <tr><td><kbd>Ctrl+F</kbd></td><td>Recursive search in current folder</td></tr>
+                <tr><td><kbd>Ctrl+C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td>Copy, cut, and paste</td></tr>
+                <tr><td><kbd>Ctrl+Z</kbd></td><td>Undo last file operation or Trash move</td></tr>
+                <tr><td><kbd>F2</kbd></td><td>Rename focused item</td></tr>
+                <tr><td><kbd>Delete</kbd> / <kbd>Shift+Delete</kbd></td><td>Move to Trash / delete permanently</td></tr>
+                <tr><td><kbd>Alt+Enter</kbd></td><td>Open item properties</td></tr>
+                <tr><td><kbd>.</kbd> / <kbd>~</kbd></td><td>Toggle hidden files / go to home folder</td></tr>
+                <tr><td><kbd>F1</kbd> / <kbd>Ctrl+Q</kbd></td><td>Toggle help / quit</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="grid-cell">
+          <h3>Command-line usage</h3>
+          <pre class="code-block">navi             <span class="code-comment"># open the current directory</span>
+navi &lt;path&gt;      <span class="code-comment"># open a specific directory</span>
+navi --config    <span class="code-comment"># open the settings panel</span>
+navi --version   <span class="code-comment"># print version</span></pre>
+
+          <h3 class="sub-heading">Installer variables</h3>
+          <div class="table-wrap no-top">
+            <table>
+              <thead>
+                <tr>
+                  <th>Variable</th>
+                  <th>Default</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>NAVI_VERSION</code></td>
+                  <td><code>latest</code></td>
+                  <td>Release tag to install (e.g. <code>v0.1.0</code>)</td>
+                </tr>
+                <tr>
+                  <td><code>NAVI_INSTALL_DIR</code></td>
+                  <td><code>~/.local/bin</code></td>
+                  <td>Destination directory</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="configuration">
+      <div class="section-head">
+        <h2 class="section-title">Configuration &amp; Languages</h2>
+        <span class="section-note">~/.config/navi/config.json</span>
+      </div>
+      <p class="prose">
+        Run <code>navi --config</code> to edit settings interactively with live preview for language and accent color.
+        The configuration file stores 17 options including accent hex color (default <code>#3582BD</code>),
+        sidebar visibility and width, hidden files, default sort order, date format, binary or decimal size units,
+        start folder behavior, terminal editor, and double-click timing.
+      </p>
+      <p class="prose">
+        English and Portuguese (Brazil) are built in and follow the system locale automatically.
+        Translations live in plain JSON files under <code>locales/</code>. See
+        <a href="https://github.com/robertocjunior/navi/blob/main/docs/CONFIGURATION.md">Configuration reference</a> and
+        <a href="https://github.com/robertocjunior/navi/blob/main/locales/README.md">Translations guide</a>.
+      </p>
+    </section>
+
+    <section class="section" id="security">
+      <div class="section-head">
+        <h2 class="section-title">Verification &amp; Security</h2>
+        <span class="section-note">SHA-256 + Sigstore/SLSA</span>
+      </div>
+      <p class="prose">
+        Releases are built by GitHub Actions and ship with SHA-256 checksums and signed build provenance
+        attestations. File operations avoid silent overwrites, never follow symlinks unexpectedly during recursive
+        operations, and sanitize untrusted file names before rendering to the terminal.
+      </p>
+      <pre class="code-block">sha256sum -c --ignore-missing checksums.txt
+gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
+      <p class="prose" style="margin-top: 12px;">
+        Read the threat model and vulnerability reporting process in
+        <a href="https://github.com/robertocjunior/navi/blob/main/SECURITY.md">SECURITY.md</a>.
+      </p>
+    </section>
+
+    <footer class="site-footer">
+      <div>navi · GNU Affero General Public License v3.0</div>
+      <div class="footer-links">
+        <a href="https://github.com/robertocjunior/navi">GitHub</a>
+        <a href="https://github.com/robertocjunior/navi/releases">Releases</a>
+        <a href="https://github.com/robertocjunior/navi/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/robertocjunior/navi/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+        <a href="https://github.com/robertocjunior/navi/blob/main/docs/RELEASING.md">Releasing</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      // Copy install command
+      var copyBtn = document.getElementById("copy-btn");
+      var installText = "curl -fsSL https://raw.githubusercontent.com/robertocjunior/navi/main/install.sh | sh";
+      if (copyBtn) {
+        copyBtn.addEventListener("click", function () {
+          var done = function () {
+            copyBtn.textContent = "Copied";
+            copyBtn.classList.add("copied");
+            setTimeout(function () {
+              copyBtn.textContent = "Copy";
+              copyBtn.classList.remove("copied");
+            }, 1500);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(installText).then(done, done);
+          } else {
+            var ta = document.createElement("textarea");
+            ta.value = installText;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); } catch (e) {}
+            document.body.removeChild(ta);
+            done();
+          }
+        });
+      }
+
+      // Interactive TUI preview
+      var dirs = {
+        "/home/roberto/projects": {
+          name: "projects",
+          parent: "/home/roberto",
+          crumbs: [
+            { label: "/", path: "/home/roberto/projects" },
+            { label: "home", path: "/home/roberto/projects" },
+            { label: "roberto", path: "/home/roberto" },
+            { label: "projects", path: "/home/roberto/projects" }
+          ],
+          counts: "2 folders, 3 files",
+          entries: [
+            { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
+            { name: "docs/", dir: true, target: "/home/roberto/projects/docs", size: "", date: "2026-12-01 09:43", perm: "drwxr-xr-x" },
+            { name: "src/", dir: true, target: "/home/roberto/projects/src", size: "", date: "2026-12-01 09:40", perm: "drwxr-xr-x" },
+            { name: "go.mod", dir: false, size: "1.0 KB", date: "2026-12-01 10:42", perm: "-rw-r--r--" },
+            { name: "main.go", dir: false, size: "642 B", date: "2026-12-01 10:11", perm: "-rw-r--r--" },
+            { name: "README.md", dir: false, size: "2.1 KB", date: "2026-12-01 10:45", perm: "-rw-r--r--" }
+          ]
+        },
+        "/home/roberto/projects/docs": {
+          name: "docs",
+          parent: "/home/roberto/projects",
+          crumbs: [
+            { label: "/", path: "/home/roberto/projects" },
+            { label: "home", path: "/home/roberto/projects" },
+            { label: "roberto", path: "/home/roberto" },
+            { label: "projects", path: "/home/roberto/projects" },
+            { label: "docs", path: "/home/roberto/projects/docs" }
+          ],
+          counts: "0 folders, 3 files",
+          entries: [
+            { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
+            { name: "ARCHITECTURE.md", dir: false, size: "3.5 KB", date: "2026-12-01 14:01", perm: "-rw-r--r--" },
+            { name: "CONFIGURATION.md", dir: false, size: "2.0 KB", date: "2026-12-01 14:01", perm: "-rw-r--r--" },
+            { name: "RELEASING.md", dir: false, size: "7.4 KB", date: "2026-12-01 14:56", perm: "-rw-r--r--" }
+          ]
+        },
+        "/home/roberto/projects/src": {
+          name: "src",
+          parent: "/home/roberto/projects",
+          crumbs: [
+            { label: "/", path: "/home/roberto/projects" },
+            { label: "home", path: "/home/roberto/projects" },
+            { label: "roberto", path: "/home/roberto" },
+            { label: "projects", path: "/home/roberto/projects" },
+            { label: "src", path: "/home/roberto/projects/src" }
+          ],
+          counts: "0 folders, 3 files",
+          entries: [
+            { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
+            { name: "app.go", dir: false, size: "1.9 KB", date: "2026-12-01 14:45", perm: "-rw-r--r--" },
+            { name: "explorer.go", dir: false, size: "28.4 KB", date: "2026-12-01 14:10", perm: "-rw-r--r--" },
+            { name: "help.go", dir: false, size: "9.2 KB", date: "2026-12-01 14:38", perm: "-rw-r--r--" }
+          ]
+        },
+        "/home/roberto": {
+          name: "roberto",
+          parent: "/home/roberto",
+          crumbs: [
+            { label: "/", path: "/home/roberto/projects" },
+            { label: "home", path: "/home/roberto/projects" },
+            { label: "roberto", path: "/home/roberto" }
+          ],
+          counts: "1 folder, 0 files",
+          entries: [
+            { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
+            { name: "projects/", dir: true, target: "/home/roberto/projects", size: "", date: "2026-12-01 10:45", perm: "drwxr-xr-x" }
+          ]
+        }
+      };
+
+      var treeNodes = [
+        { label: "▾ /", indent: 0, path: null },
+        { label: "▾ home", indent: 1, path: null },
+        { label: "▾ roberto", indent: 2, path: "/home/roberto" },
+        { label: "▾ projects", indent: 3, path: "/home/roberto/projects" },
+        { label: "▸ docs", indent: 4, path: "/home/roberto/projects/docs" },
+        { label: "▸ src", indent: 4, path: "/home/roberto/projects/src" }
+      ];
+
+      var state = {
+        cwd: "/home/roberto/projects",
+        selected: 3,
+        history: ["/home/roberto/projects"],
+        histIdx: 0,
+        helpOpen: false
+      };
+
+      var tuiEl = document.getElementById("tui-preview");
+      var crumbsEl = document.getElementById("tui-crumbs");
+      var searchEl = document.getElementById("tui-search");
+      var treeEl = document.getElementById("tui-tree-list");
+      var rowsEl = document.getElementById("tui-file-rows");
+      var countsEl = document.getElementById("tui-counts");
+      var detailsEl = document.getElementById("tui-details");
+      var backBtn = document.getElementById("tui-back");
+      var fwdBtn = document.getElementById("tui-fwd");
+      var upBtn = document.getElementById("tui-up");
+      var helpBtn = document.getElementById("tui-help-btn");
+      var helpBackdrop = document.getElementById("tui-help-backdrop");
+      var helpBox = document.getElementById("tui-help-box");
+      var helpClose = document.getElementById("tui-help-close");
+
+      function navigate(path, pushHistory) {
+        if (!dirs[path]) return;
+        if (pushHistory && path !== state.cwd) {
+          state.history = state.history.slice(0, state.histIdx + 1);
+          state.history.push(path);
+          state.histIdx = state.history.length - 1;
+        }
+        state.cwd = path;
+        state.selected = dirs[path].entries.length > 1 ? 1 : 0;
+        render();
+      }
+
+      function renderDetails(entry) {
+        detailsEl.textContent = "";
+        if (!entry) return;
+        var strong = document.createElement("strong");
+        strong.textContent = entry.name;
+        detailsEl.appendChild(strong);
+        if (entry.parent) {
+          detailsEl.appendChild(document.createTextNode(" · parent folder: " + dirs[state.cwd].parent));
+          return;
+        }
+        if (entry.dir) {
+          detailsEl.appendChild(document.createTextNode(" · folder · " + entry.perm + " · modified " + entry.date));
+          return;
+        }
+        detailsEl.appendChild(document.createTextNode(" · " + entry.size + " · " + entry.perm + " · modified " + entry.date));
+      }
+
+      function render() {
+        var dir = dirs[state.cwd];
+        backBtn.disabled = state.histIdx <= 0;
+        fwdBtn.disabled = state.histIdx >= state.history.length - 1;
+        upBtn.disabled = dir.parent === state.cwd;
+        searchEl.textContent = "Search " + dir.name;
+        countsEl.textContent = dir.counts;
+
+        crumbsEl.textContent = "";
+        dir.crumbs.forEach(function (c, i) {
+          if (i > 0) {
+            var sep = document.createElement("span");
+            sep.textContent = "›";
+            crumbsEl.appendChild(sep);
+          }
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "tui-crumb";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { navigate(c.path, true); });
+          crumbsEl.appendChild(b);
+        });
+
+        treeEl.textContent = "";
+        treeNodes.forEach(function (n) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "tui-tree-row";
+          if (!n.path) b.classList.add("muted");
+          if (n.path === state.cwd) b.classList.add("active");
+          b.style.paddingLeft = (10 + n.indent * 12) + "px";
+          b.textContent = n.label;
+          if (n.path) {
+            b.addEventListener("click", function () { navigate(n.path, true); });
+          }
+          treeEl.appendChild(b);
+        });
+
+        rowsEl.textContent = "";
+        dir.entries.forEach(function (entry, idx) {
+          var row = document.createElement("button");
+          row.type = "button";
+          row.className = "tui-file-row";
+          if (idx === state.selected) row.classList.add("selected");
+
+          var c1 = document.createElement("span");
+          c1.className = "col-name" + (entry.dir ? " col-dir" : "");
+          c1.textContent = entry.parent ? "↰ .." : (entry.dir ? "▸ " + entry.name : "  " + entry.name);
+
+          var c2 = document.createElement("span");
+          c2.className = "col-meta";
+          c2.textContent = entry.size;
+
+          var c3 = document.createElement("span");
+          c3.className = "col-meta";
+          c3.textContent = entry.date;
+
+          row.appendChild(c1);
+          row.appendChild(c2);
+          row.appendChild(c3);
+
+          row.addEventListener("click", function () {
+            state.selected = idx;
+            render();
+          });
+          row.addEventListener("dblclick", function () {
+            if (entry.parent) {
+              navigate(dir.parent, true);
+            } else if (entry.target) {
+              navigate(entry.target, true);
+            }
+          });
+          rowsEl.appendChild(row);
+        });
+
+        renderDetails(dir.entries[state.selected]);
+        helpBackdrop.classList.toggle("open", state.helpOpen);
+      }
+
+      backBtn.addEventListener("click", function () {
+        if (state.histIdx > 0) {
+          state.histIdx--;
+          navigate(state.history[state.histIdx], false);
+        }
+      });
+
+      fwdBtn.addEventListener("click", function () {
+        if (state.histIdx < state.history.length - 1) {
+          state.histIdx++;
+          navigate(state.history[state.histIdx], false);
+        }
+      });
+
+      upBtn.addEventListener("click", function () {
+        var parent = dirs[state.cwd].parent;
+        if (parent !== state.cwd) navigate(parent, true);
+      });
+
+      helpBtn.addEventListener("click", function () {
+        state.helpOpen = !state.helpOpen;
+        render();
+      });
+
+      helpClose.addEventListener("click", function () {
+        state.helpOpen = false;
+        render();
+      });
+
+      helpBackdrop.addEventListener("click", function (e) {
+        if (!helpBox.contains(e.target)) {
+          state.helpOpen = false;
+          render();
+        }
+      });
+
+      tuiEl.addEventListener("keydown", function (e) {
+        if (e.key === "F1") {
+          e.preventDefault();
+          state.helpOpen = !state.helpOpen;
+          render();
+          return;
+        }
+        if (e.key === "Escape" && state.helpOpen) {
+          e.preventDefault();
+          state.helpOpen = false;
+          render();
+          return;
+        }
+        if (state.helpOpen) return;
+        var entries = dirs[state.cwd].entries;
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          state.selected = Math.min(state.selected + 1, entries.length - 1);
+          render();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          state.selected = Math.max(state.selected - 1, 0);
+          render();
+        } else if (e.key === "Enter") {
+          var cur = entries[state.selected];
+          if (cur && cur.parent) navigate(dirs[state.cwd].parent, true);
+          else if (cur && cur.target) navigate(cur.target, true);
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          var p = dirs[state.cwd].parent;
+          if (p !== state.cwd) navigate(p, true);
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
