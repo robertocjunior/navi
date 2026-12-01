@@ -300,7 +300,25 @@ func runCmd(m tea.Model, cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	if cmd == nil {
 		return m, nil
 	}
-	return m.Update(cmd())
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		var next tea.Cmd
+		for _, c := range batch {
+			if c == nil {
+				continue
+			}
+			var c2 tea.Cmd
+			m, c2 = runCmd(m, c)
+			if c2 != nil {
+				next = c2
+			}
+		}
+		return m, next
+	}
+	if _, ok := msg.(spinTickMsg); ok {
+		return m, nil
+	}
+	return m.Update(msg)
 }
 
 func TestUpdaterTUIFlows(t *testing.T) {
@@ -379,5 +397,51 @@ func TestUpdaterTUIFlows(t *testing.T) {
 	m, _ = runCmd(m, cmd)
 	if m.(Model).state != stateUpToDate {
 		t.Fatalf("expected stateUpToDate after retry, got %v", m.(Model).state)
+	}
+}
+
+func TestCheckCachedAndNewWithRelease(t *testing.T) {
+	cachePath := filepath.Join(t.TempDir(), "state", "update_check.json")
+	svc := &fakeService{rel: Release{TagName: "v0.5.0", Name: "navi v0.5.0 (Link)", Codename: "Link"}}
+
+	// 1. Cache miss queries service and writes cache
+	rel, err := CheckCached(context.Background(), svc, cachePath, 24*time.Hour)
+	if err != nil || rel.TagName != "v0.5.0" || svc.calls != 1 {
+		t.Fatalf("miss: rel=%+v err=%v calls=%d", rel, err, svc.calls)
+	}
+
+	// 2. Cache hit avoids calling service
+	rel2, err := CheckCached(context.Background(), svc, cachePath, 24*time.Hour)
+	if err != nil || rel2.TagName != "v0.5.0" || svc.calls != 1 {
+		t.Fatalf("hit: rel=%+v err=%v calls=%d", rel2, err, svc.calls)
+	}
+
+	// 3. Expired cache refreshes
+	old := cachedCheck{CheckedAt: time.Now().Add(-48 * time.Hour), Release: rel}
+	b, _ := json.Marshal(old)
+	_ = os.WriteFile(cachePath, b, 0o600)
+	rel3, err := CheckCached(context.Background(), svc, cachePath, 24*time.Hour)
+	if err != nil || rel3.TagName != "v0.5.0" || svc.calls != 2 {
+		t.Fatalf("expired: rel=%+v err=%v calls=%d", rel3, err, svc.calls)
+	}
+
+	// 4. NewWithRelease skips checking and reports Done() / Installed()
+	svc.path = "/tmp/navi"
+	m0 := NewWithRelease("v0.4.0", "Link", svc, rel)
+	if m0.state != stateAvailable || m0.Init() != nil {
+		t.Fatalf("NewWithRelease state=%v", m0.state)
+	}
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, cmd := clickZone(t, m, m.(Model).yesID())
+	for i := 0; i < 6 && cmd != nil; i++ {
+		m, cmd = runCmd(m, cmd)
+	}
+	if !m.(Model).Installed() {
+		t.Fatalf("expected Installed()=true, state=%v", m.(Model).state)
+	}
+	m, _ = clickZone(t, m, m.(Model).closeID())
+	if !m.(Model).Done() {
+		t.Fatal("expected Done()=true after Close")
 	}
 }

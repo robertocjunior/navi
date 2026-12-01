@@ -24,6 +24,7 @@ invalid values fall back to the defaults below.
 | `double_click_ms` | `500` | 200–1000 | Double-click interval in milliseconds. |
 | `search_max_results` | `5000` | 100–50000 | Maximum number of search results. |
 | `mouse_hover` | `true` | boolean | Track pointer movement (menu highlighting). |
+| `check_updates` | `true` | boolean | Silently check GitHub Releases once a day on startup and show an update badge. |
 
 When `start_dir` is `last`, the last directory is stored in `~/.local/state/navi/last_dir`.
 
@@ -34,3 +35,4 @@ When `start_dir` is `last`, the last directory is stored in `~/.local/state/navi
 | `~/.config/navi/config.json` | Settings |
 | `~/.config/navi/locales/` | Additional or overridden translations |
 | `~/.local/state/navi/last_dir` | Last directory (only with `start_dir = last`) |
+| `~/.local/state/navi/update_check.json` | Cached result of the daily background update check |

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-01
+
+Codename: **Link**.
+
+### Added
+- Two-row top bar with the `navi` badge and clickable **File** dropdown (`Settings`, `Check for updates`, `Quit`), plus a clickable update badge when a newer release is available.
+- Larger Back/Forward/Up navigation buttons (`◀`, `▶`, `▲`) and a shaded background across the clickable address bar.
+- In-app Settings panel (`Ctrl+,` / `Alt+,` or `File → Settings`) with live reload of language, accent color, hidden files, and sorting without restarting `navi`.
+- In-app Updater (`File → Check for updates` or clicking the update badge) and silent daily background update check cached in `~/.local/state/navi/update_check.json` (`check_updates` setting).
+
 ## [0.4.0] - 2026-12-01
 
 Codename: **Link**.
@@ -47,6 +57,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[0.5.0]: https://github.com/robertocjunior/navi/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/robertocjunior/navi/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/robertocjunior/navi/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/robertocjunior/navi/compare/v0.1.0...v0.2.0

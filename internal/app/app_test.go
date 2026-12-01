@@ -1,13 +1,23 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	zone "github.com/lrstanley/bubblezone"
+
+	"github.com/robertocjunior/navi/internal/config"
+	"github.com/robertocjunior/navi/internal/explorer"
+	"github.com/robertocjunior/navi/internal/i18n"
+	"github.com/robertocjunior/navi/internal/ui"
+	"github.com/robertocjunior/navi/internal/updater"
+	"github.com/robertocjunior/navi/locales"
 )
 
 func TestMain(m *testing.M) {
@@ -73,5 +83,94 @@ func TestResolveStart(t *testing.T) {
 	env.Getwd = func() (string, error) { return "", errors.New("gone") }
 	if got := ResolveStart("", "current", env); got != home {
 		t.Errorf("without cwd = %q, want %q", got, home)
+	}
+}
+
+type fakeAppUpdater struct {
+	rel updater.Release
+	err error
+}
+
+func (f *fakeAppUpdater) CheckLatest(context.Context) (updater.Release, error) {
+	return f.rel, f.err
+}
+
+func (f *fakeAppUpdater) DownloadAndInstall(context.Context, updater.Release, func(updater.Stage)) (string, error) {
+	return "/tmp/navi", nil
+}
+
+func TestInAppSettingsAndUpdateBadge(t *testing.T) {
+	_ = i18n.Init(locales.FS, "", "en")
+	origCfg := config.Get()
+	t.Cleanup(func() {
+		config.Set(origCfg)
+		_ = i18n.Init(locales.FS, "", "en")
+		ui.ApplyAccent(origCfg.AccentColor)
+	})
+
+	d := t.TempDir()
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	cachePath := filepath.Join(t.TempDir(), "update_check.json")
+	svc := &fakeAppUpdater{rel: updater.Release{TagName: "v0.5.0", Name: "navi v0.5.0 (Link)", Codename: "Link"}}
+
+	var m tea.Model = NewWithOptions(d, Options{
+		Version:      "v0.4.0",
+		Codename:     "Link",
+		ConfigPath:   cfgPath,
+		CheckUpdates: true,
+		UpdateSvc:    svc,
+		CachePath:    cachePath,
+	})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	// Background check populates update badge without blocking
+	if initCmd := m.Init(); initCmd != nil {
+		switch msg := initCmd().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				if c != nil {
+					if sub := c(); sub != nil {
+						m, _ = m.Update(sub)
+					}
+				}
+			}
+		default:
+			if msg != nil {
+				m, _ = m.Update(msg)
+			}
+		}
+	}
+	if !strings.Contains(ansi.Strip(m.View()), "v0.5.0") {
+		t.Fatalf("expected update badge v0.5.0 in view:\n%s", ansi.Strip(m.View()))
+	}
+
+	// Open settings in-app, save changes, and verify live reload without quitting
+	m, _ = m.Update(explorer.OpenSettingsMsg{})
+	if m.(Model).settings == nil {
+		t.Fatal("settings modal did not open")
+	}
+	// Change language to pt-BR (auto -> en -> pt-BR) and save with Ctrl+S then Esc
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd != nil {
+		t.Fatalf("closing in-app settings should not emit tea.Quit, got %v", cmd())
+	}
+	if m.(Model).settings != nil {
+		t.Fatal("settings modal should be closed")
+	}
+	if i18n.Language() != "pt-BR" {
+		t.Errorf("expected live language switch to pt-BR, got %q", i18n.Language())
+	}
+
+	// Open updater in-app via cached badge and close with Esc
+	m, _ = m.Update(explorer.OpenUpdaterMsg{UseCached: true})
+	if m.(Model).updater == nil {
+		t.Fatal("updater modal did not open")
+	}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd != nil || m.(Model).updater != nil {
+		t.Fatal("closing in-app updater should return to explorer without quitting")
 	}
 }

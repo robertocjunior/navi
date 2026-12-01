@@ -38,6 +38,7 @@ type Config struct {
 	DoubleClickMs    int    `json:"double_click_ms"`    // double-click interval (200–1000)
 	SearchMaxResults int    `json:"search_max_results"` // 100–50000
 	MouseHover       bool   `json:"mouse_hover"`        // track mouse movement (menu hover)
+	CheckUpdates     bool   `json:"check_updates"`      // silently check GitHub Releases on startup
 }
 
 // Defaults returns the factory settings.
@@ -61,6 +62,7 @@ func Defaults() Config {
 		DoubleClickMs:    500,
 		SearchMaxResults: 5000,
 		MouseHover:       true,
+		CheckUpdates:     true,
 	}
 }
 

@@ -3,36 +3,185 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/robertocjunior/navi/internal/config"
 	"github.com/robertocjunior/navi/internal/explorer"
+	"github.com/robertocjunior/navi/internal/i18n"
+	"github.com/robertocjunior/navi/internal/settings"
+	"github.com/robertocjunior/navi/internal/ui"
+	"github.com/robertocjunior/navi/internal/updater"
 )
 
-// Model wraps the explorer.
+// Options configures optional host features (in-app settings, update checks).
+type Options struct {
+	Version      string
+	Codename     string
+	ConfigPath   string
+	CheckUpdates bool
+	UpdateSvc    updater.Service
+	CachePath    string
+}
+
+type bgUpdateMsg struct {
+	rel updater.Release
+	err error
+}
+
+// Model wraps the explorer and hosts in-app Settings and Updater modals.
 type Model struct {
-	explorer explorer.Model
+	explorer    explorer.Model
+	settings    *settings.Model
+	updater     *updater.Model
+	opts        Options
+	width       int
+	height      int
+	availUpdate *updater.Release
 }
 
 // New creates the root model starting at startDir.
-func New(startDir string) Model { return Model{explorer: explorer.New(startDir)} }
+func New(startDir string) Model { return NewWithOptions(startDir, Options{}) }
+
+// NewWithOptions creates the root model with host options.
+func NewWithOptions(startDir string, opts Options) Model {
+	return Model{
+		explorer: explorer.New(startDir),
+		opts:     opts,
+	}
+}
+
+func (m Model) updateSvc() updater.Service {
+	if m.opts.UpdateSvc != nil {
+		return m.opts.UpdateSvc
+	}
+	return updater.DefaultService(m.opts.Version)
+}
 
 // Init implements tea.Model.
-func (m Model) Init() tea.Cmd { return m.explorer.Init() }
+func (m Model) Init() tea.Cmd {
+	cmds := []tea.Cmd{m.explorer.Init()}
+	if m.opts.CheckUpdates && m.opts.Version != "" && m.opts.Version != "dev" {
+		svc := m.updateSvc()
+		cachePath := m.opts.CachePath
+		cmds = append(cmds, func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			rel, err := updater.CheckCached(ctx, svc, cachePath, 24*time.Hour)
+			return bgUpdateMsg{rel: rel, err: err}
+		})
+	}
+	return tea.Batch(cmds...)
+}
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if sz, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width, m.height = sz.Width, sz.Height
+		m.explorer, _ = m.explorer.Update(sz)
+	}
+
+	if m.settings != nil {
+		var sm tea.Model
+		var cmd tea.Cmd
+		sm, cmd = m.settings.Update(msg)
+		next := sm.(settings.Model)
+		if next.Done() {
+			if next.WasSaved() {
+				saved := next.Saved()
+				config.Set(saved)
+				code := saved.Language
+				if code == "auto" {
+					code = i18n.Detect(os.Getenv)
+				}
+				i18n.SetLanguage(code)
+				ui.ApplyAccent(saved.AccentColor)
+				m.explorer = m.explorer.ApplyConfig(saved)
+			}
+			m.settings = nil
+			return m, nil
+		}
+		m.settings = &next
+		return m, cmd
+	}
+
+	if m.updater != nil {
+		var um tea.Model
+		var cmd tea.Cmd
+		um, cmd = m.updater.Update(msg)
+		next := um.(updater.Model)
+		if next.Done() {
+			if next.Installed() {
+				m.availUpdate = nil
+				m.explorer = m.explorer.SetUpdateAvailable("")
+			}
+			m.updater = nil
+			return m, nil
+		}
+		m.updater = &next
+		return m, cmd
+	}
+
+	switch msg := msg.(type) {
+	case bgUpdateMsg:
+		if msg.err == nil && updater.IsNewer(m.opts.Version, msg.rel.TagName) {
+			rel := msg.rel
+			m.availUpdate = &rel
+			m.explorer = m.explorer.SetUpdateAvailable(rel.TagName)
+		}
+		return m, nil
+
+	case explorer.OpenSettingsMsg:
+		cfgPath := m.opts.ConfigPath
+		if cfgPath == "" {
+			cfgPath = config.Path()
+		}
+		sm := settings.New(cfgPath, config.Get(), nil)
+		if m.width > 0 && m.height > 0 {
+			var tm tea.Model
+			tm, _ = sm.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+			sm = tm.(settings.Model)
+		}
+		m.settings = &sm
+		return m, sm.Init()
+
+	case explorer.OpenUpdaterMsg:
+		svc := m.updateSvc()
+		var um updater.Model
+		if msg.UseCached && m.availUpdate != nil {
+			um = updater.NewWithRelease(m.opts.Version, m.opts.Codename, svc, *m.availUpdate)
+		} else {
+			um = updater.New(m.opts.Version, m.opts.Codename, svc)
+		}
+		if m.width > 0 && m.height > 0 {
+			var tm tea.Model
+			tm, _ = um.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+			um = tm.(updater.Model)
+		}
+		m.updater = &um
+		return m, um.Init()
+	}
+
 	var cmd tea.Cmd
 	m.explorer, cmd = m.explorer.Update(msg)
 	return m, cmd
 }
 
 // View implements tea.Model.
-func (m Model) View() string { return zone.Scan(m.explorer.View()) }
+func (m Model) View() string {
+	if m.settings != nil {
+		return m.settings.View()
+	}
+	if m.updater != nil {
+		return m.updater.View()
+	}
+	return zone.Scan(m.explorer.View())
+}
 
 // Dir returns the explorer's current folder.
 func (m Model) Dir() string { return m.explorer.Dir() }

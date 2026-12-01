@@ -29,6 +29,15 @@ func LastDirPath() string {
 	return filepath.Join(d, "last_dir")
 }
 
+// UpdateCheckPath returns the file that caches the last background update check.
+func UpdateCheckPath() string {
+	d := StateDir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, "update_check.json")
+}
+
 // maxLastDir bounds how much of the last_dir file is read.
 const maxLastDir = 64 << 10
 

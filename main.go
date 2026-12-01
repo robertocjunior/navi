@@ -101,7 +101,13 @@ func run() int {
 	if cfg.MouseHover {
 		mouse = tea.WithMouseAllMotion()
 	}
-	final, err := tea.NewProgram(app.New(start), tea.WithAltScreen(), mouse).Run()
+	final, err := tea.NewProgram(app.NewWithOptions(start, app.Options{
+		Version:      version,
+		Codename:     codename,
+		ConfigPath:   cfgPath,
+		CheckUpdates: cfg.CheckUpdates && version != "dev",
+		CachePath:    config.UpdateCheckPath(),
+	}), tea.WithAltScreen(), mouse).Run()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "navi:", i18n.T("cli.error", "error", err))
 		return 1

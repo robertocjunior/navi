@@ -59,6 +59,7 @@ var helpKeys = [][2]string{
 	{"=.", "help.hidden"},
 	{"=~", "help.home"},
 	{"=F5", "help.refresh"},
+	{"help.settings_key", "help.settings_desc"},
 	{"=F1", "help.help"},
 	{"=Ctrl+Q", "help.quit"},
 }

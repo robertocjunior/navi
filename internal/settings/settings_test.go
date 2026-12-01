@@ -116,8 +116,8 @@ func TestEveryConfigFieldHasAControl(t *testing.T) {
 		wsl  bool
 		want int
 	}{
-		{false, 17},
-		{true, 18},
+		{false, 18},
+		{true, 19},
 	} {
 		isWSL = func() bool { return tc.wsl }
 		m := New("", config.Defaults(), nil)

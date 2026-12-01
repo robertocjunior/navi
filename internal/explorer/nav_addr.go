@@ -297,8 +297,8 @@ func (m Model) addrMouse(e tea.MouseMsg) (Model, tea.Cmd, bool) {
 
 // renderAddrHeader: header with the address field in place of the path.
 func (m Model) renderAddrHeader(avail int) string {
-	left := ui.Title.Render(appName) + " " + m.renderHistBtns()
-	field := zone.Mark(m.addrFieldID(), m.nav.addr.input.view(avail))
+	left := m.renderHistBtns()
+	field := zone.Mark(m.addrFieldID(), m.nav.addr.input.view(avail+2))
 	box := m.renderSearchBox()
 	return ansi.Truncate(left+field+" "+box, m.layoutW(), "")
 }

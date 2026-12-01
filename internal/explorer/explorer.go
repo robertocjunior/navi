@@ -26,7 +26,7 @@ const (
 	wheelStep = 3
 
 	minWidth  = 20 // minimum layout width (below it the output is clipped)
-	minHeight = 5  // minimum layout height
+	minHeight = 6  // minimum layout height
 	hideSide  = 50 // below this width the sidebar is hidden
 
 	sizeCol = 10
@@ -34,18 +34,34 @@ const (
 	appName = "navi"
 )
 
+// OpenSettingsMsg asks the host app to open the in-app settings panel.
+type OpenSettingsMsg struct{}
+
+// OpenUpdaterMsg asks the host app to open the in-app updater popup.
+type OpenUpdaterMsg struct {
+	UseCached bool
+}
+
 var (
-	dirStyle    = lipgloss.NewStyle().Bold(true)
-	fileStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#BBBBBB"))
-	sepStyle    = lipgloss.NewStyle().Foreground(ui.Muted)
-	crumbStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("#CCCCCC"))
-	crumbLast   = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
-	infoStyle   = lipgloss.NewStyle().Foreground(ui.Muted)
-	brokenStyle = lipgloss.NewStyle().Foreground(ui.Warn)
-	iconStyle   = lipgloss.NewStyle().Foreground(ui.Accent)
-	paneTitle   = lipgloss.NewStyle().Foreground(ui.Muted).Bold(true)
-	paneTitleOn = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
-	dimSelected = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#22313F"))
+	addrBg           = lipgloss.Color("#222830")
+	addrBarStyle     = lipgloss.NewStyle().Background(addrBg)
+	addrCrumbStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#CCCCCC")).Background(addrBg)
+	addrCrumbLast    = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Background(addrBg)
+	addrSepStyle     = lipgloss.NewStyle().Foreground(ui.Muted).Background(addrBg)
+	topMenuBtn       = lipgloss.NewStyle().Foreground(lipgloss.Color("#DCE3EA")).Padding(0, 1)
+	topMenuBtnOpen   = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(ui.Accent).Bold(true).Padding(0, 1)
+	updateBadgeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#111111")).Background(ui.Warn).Bold(true).Padding(0, 1)
+	dirStyle         = lipgloss.NewStyle().Bold(true)
+	fileStyle        = lipgloss.NewStyle().Foreground(lipgloss.Color("#BBBBBB"))
+	sepStyle         = lipgloss.NewStyle().Foreground(ui.Muted)
+	crumbStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("#CCCCCC"))
+	crumbLast        = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
+	infoStyle        = lipgloss.NewStyle().Foreground(ui.Muted)
+	brokenStyle      = lipgloss.NewStyle().Foreground(ui.Warn)
+	iconStyle        = lipgloss.NewStyle().Foreground(ui.Accent)
+	paneTitle        = lipgloss.NewStyle().Foreground(ui.Muted).Bold(true)
+	paneTitleOn      = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
+	dimSelected      = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#22313F"))
 )
 
 func init() { ui.OnAccent(applyAccentStyles) }
@@ -55,6 +71,8 @@ func init() { ui.OnAccent(applyAccentStyles) }
 func applyAccentStyles() {
 	a := ui.Accent
 	crumbLast = crumbLast.Foreground(a)
+	addrCrumbLast = addrCrumbLast.Foreground(a)
+	topMenuBtnOpen = topMenuBtnOpen.Background(a)
 	iconStyle = iconStyle.Foreground(a)
 	paneTitleOn = paneTitleOn.Foreground(a)
 	popupStyle = popupStyle.BorderForeground(a)
@@ -97,6 +115,8 @@ type Model struct {
 	width, height int
 	showHidden    bool
 	helpOpen      bool   // help popup open
+	fileMenuOpen  bool   // top-bar File dropdown is open
+	updateTag     string // non-empty when a newer release is available
 	openReq       string // file to open (turned into a tea.Cmd by Update)
 
 	marked map[string]bool // marked items in the current folder (by name)
@@ -185,8 +205,35 @@ func (m Model) listWidth() int {
 }
 
 // paneRows is the number of item rows in each pane
-// (screen - header - pane titles - status - help).
-func (m Model) paneRows() int { return max(m.layoutH()-4, 1) }
+// (screen - top bar - path header - pane titles - status - help).
+func (m Model) paneRows() int { return max(m.layoutH()-5, 1) }
+
+// SetUpdateAvailable sets or clears the update badge shown in the top bar.
+func (m Model) SetUpdateAvailable(tag string) Model {
+	m.updateTag = tag
+	return m
+}
+
+// ApplyConfig reapplies settings that affect the explorer's display and sorting.
+func (m Model) ApplyConfig(cfg config.Config) Model {
+	focus := ""
+	if m.cursor >= 0 && m.cursor < len(m.entries) && !m.entries[m.cursor].Parent {
+		focus = m.entries[m.cursor].Name
+	}
+	m.showHidden = cfg.ShowHidden
+	m.tree.ShowHidden = cfg.ShowHidden
+	switch cfg.SortBy {
+	case "size":
+		m.nav.sortBy = sortSize
+	case "modified":
+		m.nav.sortBy = sortDate
+	default:
+		m.nav.sortBy = sortName
+	}
+	m.nav.sortDesc = cfg.SortDesc
+	m.tree.Reload()
+	return m.refreshList(focus)
+}
 
 // ---------- navigation ----------
 
@@ -400,6 +447,12 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if nm, cmd, ok := m.extMsg(msg); ok {
 			return nm, cmd
 		}
+		if s, ok := msg.(fmt.Stringer); ok && m.isBaseInputActive() {
+			switch s.String() {
+			case "?CSI[44 59 53 117]?", "?CSI[50 55 59 53 59 52 52 126]?":
+				return m, func() tea.Msg { return OpenSettingsMsg{} }
+			}
+		}
 	}
 	return m, nil
 }
@@ -459,6 +512,8 @@ func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 	switch k.String() {
 	case "q":
 		return m, tea.Quit
+	case "ctrl+,", "alt+,":
+		return m, func() tea.Msg { return OpenSettingsMsg{} }
 	case "ctrl+c":
 		return m.copyOrCut(fileops.Copy)
 	case "ctrl+x":
@@ -671,6 +726,14 @@ func (m Model) handleMouseCmd(e tea.MouseMsg) (Model, tea.Cmd) {
 	if nm, cmd, ok := m.extMouse(e); ok {
 		return nm, cmd
 	}
+	if isClick(e) && inZone(m.fileMenuBtnID(), e) {
+		m.menu = m.fileMenu(lipgloss.Width(ui.Title.Render(appName))+1, 1)
+		m.fileMenuOpen = true
+		return m, nil
+	}
+	if isClick(e) && m.updateTag != "" && inZone(m.updateBadgeID(), e) {
+		return m, func() tea.Msg { return OpenUpdaterMsg{UseCached: true} }
+	}
 	if e.Button == tea.MouseButtonRight {
 		if e.Action == tea.MouseActionRelease {
 			return m.rightClick(e), nil
@@ -818,8 +881,31 @@ func (m Model) scroll(e tea.MouseMsg, delta int) Model {
 
 const crumbSep = " › "
 
+func (m Model) fileMenuBtnID() string { return m.prefix + "filebtn" }
+func (m Model) updateBadgeID() string { return m.prefix + "updbadge" }
+
+func (m Model) renderTopBar() string {
+	btnStyle := topMenuBtn
+	if m.menu != nil && m.fileMenuOpen {
+		btnStyle = topMenuBtnOpen
+	}
+	left := ui.Title.Render(appName) + " " + zone.Mark(m.fileMenuBtnID(), btnStyle.Render(i18n.T("menu.file")+" ▾"))
+	right := ""
+	if m.updateTag != "" {
+		right = zone.Mark(m.updateBadgeID(), updateBadgeStyle.Render("↑ "+ui.Sanitize(m.updateTag)))
+	}
+	gap := m.layoutW() - lipgloss.Width(left) - lipgloss.Width(right)
+	if gap < 1 {
+		if right == "" {
+			return ansi.Truncate(left, m.layoutW(), "")
+		}
+		return ansi.Truncate(left+" "+right, m.layoutW(), "")
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
 func (m Model) crumbAvail() int {
-	return max(m.layoutW()-lipgloss.Width(ui.Title.Render(appName))-1-m.histBtnsWidth()-m.searchBoxWidth()-1, 1)
+	return max(m.layoutW()-m.histBtnsWidth()-2-m.searchBoxWidth()-1, 1)
 }
 
 // crumbStart returns the index of the first segment that fits in avail columns
@@ -855,29 +941,31 @@ func (m Model) renderHeader() string {
 	var b strings.Builder
 	used := 0
 	if start > 0 {
-		b.WriteString(sepStyle.Render("…" + crumbSep))
+		b.WriteString(addrSepStyle.Render("…" + crumbSep))
 		used += lipgloss.Width("…" + crumbSep)
 	}
 	for i := start; i < len(cs); i++ {
 		if i > start {
-			b.WriteString(sepStyle.Render(crumbSep))
+			b.WriteString(addrSepStyle.Render(crumbSep))
 			used += lipgloss.Width(crumbSep)
 		}
 		label := ui.Truncate(ui.Sanitize(cs[i].Label), avail-used)
 		used += lipgloss.Width(label)
-		st := crumbStyle
+		st := addrCrumbStyle
 		if i == len(cs)-1 {
-			st = crumbLast
+			st = addrCrumbLast
 		}
 		if label != "" {
 			b.WriteString(zone.Mark(m.crumbID(i), st.Render(label)))
 		}
 	}
-	left := ui.Title.Render(appName) + " " + m.renderHistBtns() + b.String()
+	left := m.renderHistBtns()
 	box := m.renderSearchBox()
-	gap := max(m.layoutW()-lipgloss.Width(left)-lipgloss.Width(box), 1)
-	// the empty area of the path opens the editable address bar (like Windows)
-	return ansi.Truncate(left+zone.Mark(m.addrAreaID(), strings.Repeat(" ", gap))+box, m.layoutW(), "")
+	barW := max(m.layoutW()-lipgloss.Width(left)-lipgloss.Width(box)-1, 1)
+	gap := max(barW-1-used, 1)
+	// the shaded bar and its empty area open the editable address bar (like Windows)
+	bar := addrBarStyle.Render(" ") + b.String() + zone.Mark(m.addrAreaID(), addrBarStyle.Render(strings.Repeat(" ", gap)))
+	return ansi.Truncate(left+bar+" "+box, m.layoutW(), "")
 }
 
 func padRight(s string, w int) string {
@@ -1133,8 +1221,8 @@ func (m Model) View() string {
 	sw, lw := m.sideWidth(), m.listWidth()
 	sep := sepStyle.Render("│")
 
-	lines := make([]string, 0, h+4)
-	lines = append(lines, m.renderHeader())
+	lines := make([]string, 0, h+5)
+	lines = append(lines, m.renderTopBar(), m.renderHeader())
 
 	// pane titles
 	if sw > 0 {

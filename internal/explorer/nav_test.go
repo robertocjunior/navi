@@ -148,8 +148,9 @@ func TestHistoryMouse(t *testing.T) {
 	m := sized(New(d), 100, 30)
 	m = m.navigate(alpha, "", false)
 	v := ansi.Strip(render(m))
-	if !strings.Contains(v, "← → ↑") {
-		t.Fatalf("buttons missing from the header:\n%s", strings.Split(v, "\n")[0])
+	row1 := strings.Split(v, "\n")[1]
+	if !strings.Contains(row1, "◀") || !strings.Contains(row1, "▶") || !strings.Contains(row1, "▲") {
+		t.Fatalf("buttons missing from the header:\n%s", row1)
 	}
 	m = click(t, m, m.histBtnID("back"))
 	if m.dir != d {
@@ -473,8 +474,8 @@ func TestAddressMouse(t *testing.T) {
 		t.Fatal("clicking next to the path did not open the address")
 	}
 	v := render(m)
-	if !strings.Contains(ansi.Strip(strings.Split(v, "\n")[0]), d) {
-		t.Errorf("field does not show the path: %q", ansi.Strip(strings.Split(v, "\n")[0]))
+	if !strings.Contains(ansi.Strip(strings.Split(v, "\n")[1]), d) {
+		t.Errorf("field does not show the path: %q", ansi.Strip(strings.Split(v, "\n")[1]))
 	}
 	// clicking the field does not close it
 	m = click(t, m, m.addrFieldID())
@@ -486,6 +487,48 @@ func TestAddressMouse(t *testing.T) {
 	m = click(t, m, m.rowID(beta-m.offset))
 	if m.nav.addr != nil || cursorName(m) != "beta" || m.dir != d {
 		t.Errorf("click outside: addr=%v cursor=%s", m.nav.addr != nil, cursorName(m))
+	}
+}
+
+func TestTopBarAndFileMenu(t *testing.T) {
+	m := sized(New(mkTree(t)), 100, 30)
+	m = m.SetUpdateAvailable("v0.5.0")
+	v := ansi.Strip(render(m))
+	lines := strings.Split(v, "\n")
+	if !strings.Contains(lines[0], "navi") || !strings.Contains(lines[0], i18n.T("menu.file")) || !strings.Contains(lines[0], "v0.5.0") {
+		t.Fatalf("top bar missing expected items: %q", lines[0])
+	}
+
+	// Clicking File opens the File dropdown
+	m = click(t, m, m.fileMenuBtnID())
+	if m.menu == nil {
+		t.Fatal("File button did not open menu")
+	}
+	m, cmd := choose(t, m, i18n.T("menu.settings"))
+	if cmd == nil {
+		t.Fatal("Settings menu item did not emit command")
+	}
+	if _, ok := cmd().(OpenSettingsMsg); !ok {
+		t.Fatalf("expected OpenSettingsMsg, got %T", cmd())
+	}
+
+	// Clicking update badge emits OpenUpdaterMsg{UseCached: true}
+	render(m)
+	m, cmd = m.Update(tea.MouseMsg{X: zone.Get(m.updateBadgeID()).StartX + 1, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	if cmd == nil {
+		t.Fatal("update badge click did not emit command")
+	}
+	if umsg, ok := cmd().(OpenUpdaterMsg); !ok || !umsg.UseCached {
+		t.Fatalf("expected OpenUpdaterMsg{UseCached:true}, got %#v", cmd())
+	}
+
+	// Alt+, opens settings
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(","), Alt: true})
+	if cmd == nil {
+		t.Fatal("Alt+, did not emit command")
+	}
+	if _, ok := cmd().(OpenSettingsMsg); !ok {
+		t.Fatalf("expected OpenSettingsMsg on Alt+,, got %T", cmd())
 	}
 }
 

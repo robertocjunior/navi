@@ -127,5 +127,7 @@ func allFields() []field {
 			n: func(c *config.Config) *int { return &c.SearchMaxResults }, min: 100, max: 50000, step: 500},
 		field{key: "mouse_hover", section: secBehavior, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.MouseHover }},
+		field{key: "check_updates", section: secBehavior, kind: kindToggle,
+			b: func(c *config.Config) *bool { return &c.CheckUpdates }},
 	)
 }

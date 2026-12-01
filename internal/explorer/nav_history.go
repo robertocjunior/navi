@@ -3,6 +3,7 @@ package explorer
 import (
 	"path/filepath"
 
+	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
 )
 
@@ -72,28 +73,42 @@ func (m Model) goForward() Model { return m.goHist(false) }
 
 // ---------- header buttons ----------
 
+var (
+	navBtnOn  = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#2A343E")).Bold(true)
+	navBtnOff = lipgloss.NewStyle().Foreground(lipgloss.Color("#5A6470")).Background(lipgloss.Color("#1A2026"))
+)
+
 func (m Model) histBtnID(which string) string { return m.prefix + "nav:" + which }
 
-// histBtnsWidth: width of the "← → ↑ " buttons (hidden on narrow screens).
+// histBtnsWidth: width of the navigation buttons (hidden on tiny screens).
 func (m Model) histBtnsWidth() int {
-	if m.layoutW() < 36 {
+	w := m.layoutW()
+	if w < 34 {
 		return 0
 	}
-	return 6
+	if w < 48 {
+		return 6 // compact: "◀ ▶ ▲ "
+	}
+	return 12 // padded: " ◀ " " ▶ " " ▲ " with 1 space after each
 }
 
 func (m Model) renderHistBtns() string {
-	if m.histBtnsWidth() == 0 {
+	bw := m.histBtnsWidth()
+	if bw == 0 {
 		return ""
 	}
+	compact := bw < 12
 	btn := func(which, label string, on bool) string {
-		st := sepStyle // disabled: dimmed
+		st := navBtnOff
 		if on {
-			st = crumbLast
+			st = navBtnOn
+		}
+		if !compact {
+			label = " " + label + " "
 		}
 		return zone.Mark(m.histBtnID(which), st.Render(label)) + " "
 	}
-	return btn("back", "←", len(m.nav.back) > 0) +
-		btn("fwd", "→", len(m.nav.fwd) > 0) +
-		btn("up", "↑", !isRoot(m.dir))
+	return btn("back", "◀", len(m.nav.back) > 0) +
+		btn("fwd", "▶", len(m.nav.fwd) > 0) +
+		btn("up", "▲", !isRoot(m.dir))
 }

@@ -50,6 +50,7 @@ type Model struct {
 	focusYes   bool
 	focusRetry bool
 	spinIdx    int
+	done       bool
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -73,6 +74,25 @@ func New(currentVer, currentCode string, svc Service) Model {
 	}
 }
 
+// NewWithRelease creates an updater Model pre-populated with a known release,
+// skipping the network check when rel is newer than currentVer.
+func NewWithRelease(currentVer, currentCode string, svc Service, rel Release) Model {
+	m := New(currentVer, currentCode, svc)
+	m.release = rel
+	if IsNewer(currentVer, rel.TagName) {
+		m.state = stateAvailable
+	} else {
+		m.state = stateUpToDate
+	}
+	return m
+}
+
+// Done reports whether the updater requested to close.
+func (m Model) Done() bool { return m.done }
+
+// Installed reports whether an update finished installing.
+func (m Model) Installed() bool { return m.state == stateDone }
+
 func (m Model) yesID() string    { return m.prefix + "yes" }
 func (m Model) noID() string     { return m.prefix + "no" }
 func (m Model) closeID() string  { return m.prefix + "close" }
@@ -81,7 +101,10 @@ func (m Model) retryID() string  { return m.prefix + "retry" }
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.checkCmd(), spinTickCmd())
+	if m.state == stateChecking {
+		return tea.Batch(m.checkCmd(), spinTickCmd())
+	}
+	return nil
 }
 
 func spinTickCmd() tea.Cmd {
@@ -124,7 +147,7 @@ func (m Model) startInstall() (Model, tea.Cmd) {
 		})
 		doneCh <- installDoneMsg{path: path, err: err}
 	}()
-	return m, waitInstallCmd(m.stageCh, m.doneCh)
+	return m, tea.Batch(waitInstallCmd(m.stageCh, m.doneCh), spinTickCmd())
 }
 
 func (m Model) restartCheck() (Model, tea.Cmd) {
@@ -143,6 +166,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	if m.cancel != nil {
 		m.cancel()
 	}
+	m.done = true
 	return m, tea.Quit
 }
 

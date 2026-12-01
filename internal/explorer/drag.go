@@ -20,8 +20,8 @@ var (
 )
 
 // listTop is the screen line where the list items start
-// (line 0 = path, line 1 = pane titles).
-const listTop = 2
+// (row 0 = top bar, row 1 = path, row 2 = pane titles).
+const listTop = 3
 
 // dragState: drag selection (click, hold and drag).
 type dragState struct {

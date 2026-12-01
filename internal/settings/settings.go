@@ -55,9 +55,10 @@ type Model struct {
 	dialog    dialogKind
 	dialogYes bool // focused dialog button (false = "No")
 
-	msg    string
-	msgErr bool
-	done   bool
+	msg      string
+	msgErr   bool
+	done     bool
+	wasSaved bool
 }
 
 // New creates the panel editing cfg, saved to path. loadErr is the error from
@@ -82,6 +83,15 @@ func New(path string, cfg config.Config, loadErr error) Model {
 
 // Config returns the values being edited.
 func (m Model) Config() config.Config { return m.cfg }
+
+// Saved returns the last saved settings (or the initial settings if not saved).
+func (m Model) Saved() config.Config { return m.saved }
+
+// Done reports whether the panel requested to close.
+func (m Model) Done() bool { return m.done }
+
+// WasSaved reports whether settings were saved during this session.
+func (m Model) WasSaved() bool { return m.wasSaved }
 
 // Dirty reports whether there are unsaved changes.
 func (m Model) Dirty() bool { return m.cfg != m.saved }
@@ -254,6 +264,7 @@ func (m Model) save() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.saved = m.cfg
+	m.wasSaved = true
 	m.msg, m.msgErr = i18n.T("settings.saved"), false
 	return m, nil
 }

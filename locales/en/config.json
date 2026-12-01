@@ -60,6 +60,8 @@
   "settings.search_max_results_desc": "Maximum number of search results (100 to 50000)",
   "settings.mouse_hover": "Mouse hover",
   "settings.mouse_hover_desc": "Track mouse movement to highlight menu items",
+  "settings.check_updates": "Check for updates on startup",
+  "settings.check_updates_desc": "Silently check GitHub Releases once a day and show a badge when an update is available",
   "settings.invalid_color": "Use the #RRGGBB format, for example #3582BD",
   "settings.invalid_number": "Enter a value from {min} to {max}",
   "settings.save": "Save",

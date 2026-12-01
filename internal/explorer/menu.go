@@ -127,6 +127,27 @@ func (m Model) folderMenu(x, y int) *ctxMenu {
 	return &ctxMenu{x: x, y: y, hot: -1, items: items}
 }
 
+// fileMenu: dropdown opened by the top-bar File button.
+func (m Model) fileMenu(x, y int) *ctxMenu {
+	updLabel := i18n.T("menu.check_updates")
+	if m.updateTag != "" {
+		updLabel = i18n.T("menu.check_updates_avail", "version", ui.Sanitize(m.updateTag))
+	}
+	items := []menuItemDef{
+		{label: i18n.T("menu.settings"), shortcut: "Ctrl+,", action: func(m Model) (Model, tea.Cmd) {
+			return m, func() tea.Msg { return OpenSettingsMsg{} }
+		}},
+		{label: updLabel, action: func(m Model) (Model, tea.Cmd) {
+			return m, func() tea.Msg { return OpenUpdaterMsg{UseCached: false} }
+		}},
+		{sep: true},
+		{label: i18n.T("menu.quit"), shortcut: "Ctrl+Q", action: func(m Model) (Model, tea.Cmd) {
+			return m, tea.Quit
+		}},
+	}
+	return &ctxMenu{x: x, y: y, hot: -1, items: items}
+}
+
 // menuTargets: if the clicked item is marked, the action applies to every
 // marked item; otherwise only to it.
 func (m Model) menuTargets(idx int) []string {
