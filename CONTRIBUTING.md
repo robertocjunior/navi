@@ -29,15 +29,16 @@ See [locales/README.md](locales/README.md).
 
 ## Releases
 
-Update `CHANGELOG.md`, then push a version tag:
+Update `CHANGELOG.md`, then push an annotated version tag:
 
 ```sh
-git tag v0.2.0
+git tag -a v0.2.0 -m "navi v0.2.0"
 git push origin v0.2.0
 ```
 
 The release workflow runs the tests, builds `linux/amd64` and `linux/arm64` binaries, signs the
-artifacts and publishes the release.
+artifacts and publishes the release. See [docs/RELEASING.md](docs/RELEASING.md) for the full
+release process.
 
 ## License
 
