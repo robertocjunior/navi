@@ -11,9 +11,9 @@ by major series in the table below.
 | `1.x` | `master_sword` | Planned |
 | `2.x` | `kokiri_forest` | Planned |
 | `3.x` | `fire_temple` | Planned |
-| `4.x` | `zora_domain` | Planned |
+| `4.x` | `triforce` | Planned |
 | `5.x` | `temple_of_time` | Planned |
-| `6.x` | `zilda` | Planned |
+| `6.x` | `zelda` | Planned |
 | `7.x` | `spirit_temple` | Planned |
 | `8.x` | `ganon_castle` | Planned |
 | `9.x` | `ocarina_of_time` | Planned |
