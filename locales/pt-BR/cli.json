@@ -1,0 +1,7 @@
+{
+  "cli.usage": "navi — explorador de arquivos no terminal\n\nUso:\n  navi [opções] [pasta]\n  navi --config\n\nOpções:\n  --config        abre o painel de configurações\n  -h, --help      mostra esta ajuda\n  -v, --version   mostra a versão\n\nArquivo de configurações:\n  {path}\n\nDentro do navi, F1 mostra todos os atalhos.",
+  "cli.no_config_path": "(indisponível: pasta pessoal não encontrada)",
+  "cli.unknown_option": "opção desconhecida: {option}",
+  "cli.too_many_folders": "só uma pasta inicial é aceita",
+  "cli.error": "erro: {error}"
+}

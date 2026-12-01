@@ -1,0 +1,7 @@
+{
+  "cli.usage": "navi — terminal file manager\n\nUsage:\n  navi [options] [folder]\n  navi --config\n\nOptions:\n  --config        open the settings panel\n  -h, --help      show this help\n  -v, --version   show the version\n\nSettings file:\n  {path}\n\nInside navi, press F1 to see all shortcuts.",
+  "cli.no_config_path": "(unavailable: home folder not found)",
+  "cli.unknown_option": "unknown option: {option}",
+  "cli.too_many_folders": "only one start folder is accepted",
+  "cli.error": "error: {error}"
+}

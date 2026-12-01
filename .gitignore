@@ -1,0 +1,5 @@
+# local binary and build artifacts
+/navi
+/dist/
+*.test
+*.out

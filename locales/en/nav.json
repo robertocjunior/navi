@@ -1,0 +1,23 @@
+{
+  "nav.addr.error": "Address: {error}",
+  "nav.addr.err_empty": "Type a path",
+  "nav.addr.err_network": "Network paths are not supported",
+  "nav.addr.err_no_distro": "Specify the distribution: \\\\wsl.localhost\\<distro>\\...",
+  "nav.addr.err_other_distro": "Folder belongs to another WSL distribution: {name}",
+  "nav.addr.not_found": "Couldn't find “{path}”",
+  "nav.addr.failed": "Error: {error}",
+  "nav.addr.matches": {"one": "{count} folder: {list}", "other": "{count} folders: {list}"},
+
+  "nav.help.section": "Navigation",
+  "nav.help.history": "back / forward (also ← → at the top and the mouse side buttons)",
+  "nav.help.up": "go to the parent folder (also ↑ at the top)",
+  "nav.help.address": "edit the address (also click next to the path)",
+  "nav.help.address_key": "  in the address",
+  "nav.help.address_keys": "Enter goes · Esc cancels · Tab completes · accepts ~ and C:\\...",
+  "nav.help.type_ahead_key": "letters / numbers",
+  "nav.help.type_ahead": "jump to the item that starts with the typed text",
+  "nav.help.sort_key": "click a column title",
+  "nav.help.sort": "sort by Name / Size / Modified (click again to reverse)",
+  "nav.help.size_key": "  by Size",
+  "nav.help.size": "folder sizes are calculated in the background"
+}

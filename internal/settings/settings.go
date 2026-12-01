@@ -1,0 +1,520 @@
+// Package settings is the full-screen settings panel opened by `navi --config`.
+//
+// It edits every field of config.Config, grouped in sections, and writes the
+// file with config.Save. It is fully keyboard-driven and mouse-clickable
+// (bubblezone). Changing the language previews the panel in that language.
+package settings
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"unicode"
+
+	tea "github.com/charmbracelet/bubbletea"
+	zone "github.com/lrstanley/bubblezone"
+
+	"github.com/robertocjunior/navi/internal/config"
+	"github.com/robertocjunior/navi/internal/i18n"
+)
+
+// Buttons at the bottom of the panel, focusable after the last field.
+const (
+	btnSave = iota
+	btnReset
+	btnCancel
+	numButtons
+)
+
+type dialogKind int
+
+const (
+	dialogNone    dialogKind = iota
+	dialogDiscard            // quit with unsaved changes
+	dialogReset              // reset to defaults
+)
+
+// maxTextLen bounds the text fields (editor command, color).
+const maxTextLen = 256
+
+// Model is the settings panel.
+type Model struct {
+	prefix string
+	path   string
+	fields []field
+
+	cfg   config.Config // values being edited
+	saved config.Config // values on disk (to detect unsaved changes)
+	bufs  map[string]string
+
+	focus  int // field index, or len(fields)+button
+	scroll int // first visible body line
+
+	width, height int
+
+	dialog    dialogKind
+	dialogYes bool // focused dialog button (false = "No")
+
+	msg    string
+	msgErr bool
+	done   bool
+}
+
+// New creates the panel editing cfg, saved to path. loadErr is the error from
+// config.Load, if any (shown once in the status line).
+func New(path string, cfg config.Config, loadErr error) Model {
+	cfg = cfg.Normalize()
+	m := Model{
+		prefix: zone.NewPrefix(),
+		path:   path,
+		fields: allFields(),
+		cfg:    cfg,
+		saved:  cfg,
+		width:  80,
+		height: 24,
+	}
+	m.resetBuffers()
+	if loadErr != nil {
+		m.msg, m.msgErr = i18n.T("settings.load_failed"), true
+	}
+	return m
+}
+
+// Config returns the values being edited.
+func (m Model) Config() config.Config { return m.cfg }
+
+// Dirty reports whether there are unsaved changes.
+func (m Model) Dirty() bool { return m.cfg != m.saved }
+
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd { return nil }
+
+func (m *Model) resetBuffers() {
+	m.bufs = map[string]string{}
+	for _, f := range m.fields {
+		switch f.kind {
+		case kindNumber:
+			m.bufs[f.key] = strconv.Itoa(*f.n(&m.cfg))
+		case kindText, kindColor:
+			m.bufs[f.key] = *f.s(&m.cfg)
+		}
+	}
+}
+
+// applyLanguage previews the panel in the selected language.
+func (m Model) applyLanguage() {
+	code := m.cfg.Language
+	if code == "auto" {
+		code = i18n.Detect(os.Getenv)
+	}
+	i18n.SetLanguage(code)
+}
+
+func (m Model) total() int { return len(m.fields) + numButtons }
+
+// focusedField returns the focused field, or nil when a button has focus.
+func (m Model) focusedField() *field {
+	if m.focus < len(m.fields) {
+		return &m.fields[m.focus]
+	}
+	return nil
+}
+
+// bufValid reports whether the editing buffer of f holds a valid value.
+func (m Model) bufValid(f field) bool {
+	switch f.kind {
+	case kindNumber:
+		v, err := strconv.Atoi(m.bufs[f.key])
+		return err == nil && v >= f.min && v <= f.max
+	case kindColor:
+		return config.ValidColor(m.bufs[f.key])
+	}
+	return true
+}
+
+// blur leaves the focused field: invalid buffers return to the last valid
+// value.
+func (m *Model) blur() {
+	f := m.focusedField()
+	if f == nil {
+		return
+	}
+	switch f.kind {
+	case kindNumber:
+		if !m.bufValid(*f) {
+			m.bufs[f.key] = strconv.Itoa(*f.n(&m.cfg))
+		}
+	case kindColor:
+		if !m.bufValid(*f) {
+			m.bufs[f.key] = *f.s(&m.cfg)
+		} else {
+			m.bufs[f.key] = strings.ToUpper(m.bufs[f.key])
+			*f.s(&m.cfg) = m.bufs[f.key]
+		}
+	}
+}
+
+func (m *Model) setFocus(i int) {
+	if i == m.focus {
+		return
+	}
+	m.blur()
+	m.focus = i
+	m.ensureVisible()
+}
+
+func (m *Model) move(d int) {
+	n := m.total()
+	m.setFocus(((m.focus+d)%n + n) % n)
+}
+
+// ---------- editing ----------
+
+func (m *Model) toggle(f field) {
+	p := f.b(&m.cfg)
+	*p = !*p
+}
+
+func (m *Model) cycle(f field, d int) {
+	p := f.s(&m.cfg)
+	opts := f.opts(*p)
+	i := 0
+	for k, o := range opts {
+		if o.value == *p {
+			i = k
+		}
+	}
+	*p = opts[((i+d)%len(opts)+len(opts))%len(opts)].value
+	if f.key == "language" {
+		m.applyLanguage()
+	}
+}
+
+func (m *Model) step(f field, d int) {
+	p := f.n(&m.cfg)
+	v := *p
+	if cur, err := strconv.Atoi(m.bufs[f.key]); err == nil {
+		v = cur
+	}
+	v = min(max(v+d*f.step, f.min), f.max)
+	*p = v
+	m.bufs[f.key] = strconv.Itoa(v)
+}
+
+// editBuffer applies s (typed text) or a backspace/clear to the buffer of f
+// and updates the setting when the new value is valid.
+func (m *Model) editBuffer(f field, s string, backspace, clear bool) {
+	b := m.bufs[f.key]
+	switch {
+	case clear:
+		b = ""
+	case backspace:
+		if r := []rune(b); len(r) > 0 {
+			b = string(r[:len(r)-1])
+		}
+	default:
+		for _, r := range s {
+			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+				continue
+			}
+			if f.kind == kindNumber && (r < '0' || r > '9' || len(b) >= 6) {
+				continue
+			}
+			if len(b) >= maxTextLen || (f.kind == kindColor && len(b) >= 7) {
+				break
+			}
+			b += string(r)
+		}
+	}
+	m.bufs[f.key] = b
+	switch f.kind {
+	case kindNumber:
+		if m.bufValid(f) {
+			*f.n(&m.cfg), _ = strconv.Atoi(b)
+		}
+	case kindColor:
+		if m.bufValid(f) {
+			*f.s(&m.cfg) = strings.ToUpper(b)
+		}
+	case kindText:
+		*f.s(&m.cfg) = strings.TrimSpace(b)
+	}
+}
+
+// ---------- actions ----------
+
+func (m Model) save() (Model, tea.Cmd) {
+	if f := m.focusedField(); f != nil && !m.bufValid(*f) {
+		m.msg, m.msgErr = m.invalidText(*f), true
+		return m, nil
+	}
+	m.blur()
+	if err := config.Save(m.path, m.cfg); err != nil {
+		m.msg, m.msgErr = i18n.T("settings.save_failed", "error", err.Error()), true
+		return m, nil
+	}
+	m.saved = m.cfg
+	m.msg, m.msgErr = i18n.T("settings.saved"), false
+	return m, nil
+}
+
+func (m Model) quit() (Model, tea.Cmd) {
+	m.done = true
+	return m, tea.Quit
+}
+
+func (m Model) requestQuit() (Model, tea.Cmd) {
+	m.blur()
+	if !m.Dirty() {
+		return m.quit()
+	}
+	m.dialog, m.dialogYes = dialogDiscard, false
+	return m, nil
+}
+
+func (m Model) activate(button int) (Model, tea.Cmd) {
+	switch button {
+	case btnSave:
+		return m.save()
+	case btnReset:
+		m.blur()
+		m.dialog, m.dialogYes = dialogReset, false
+	case btnCancel:
+		return m.requestQuit()
+	}
+	return m, nil
+}
+
+func (m Model) answer(yes bool) (Model, tea.Cmd) {
+	d := m.dialog
+	m.dialog = dialogNone
+	if !yes {
+		return m, nil
+	}
+	switch d {
+	case dialogDiscard:
+		return m.quit()
+	case dialogReset:
+		m.cfg = config.Defaults()
+		m.resetBuffers()
+		m.applyLanguage()
+		m.msg, m.msgErr = i18n.T("settings.reset_done"), false
+	}
+	return m, nil
+}
+
+// ---------- update ----------
+
+// Update implements tea.Model.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.ensureVisible()
+	case tea.KeyMsg:
+		if m.dialog != dialogNone {
+			return m.dialogKey(msg)
+		}
+		return m.handleKey(msg)
+	case tea.MouseMsg:
+		if m.dialog != dialogNone {
+			return m.dialogMouse(msg)
+		}
+		return m.handleMouse(msg)
+	}
+	return m, nil
+}
+
+func (m Model) dialogKey(k tea.KeyMsg) (Model, tea.Cmd) {
+	switch k.String() {
+	case "y", "Y", "s", "S":
+		return m.answer(true)
+	case "n", "N", "esc":
+		return m.answer(false)
+	case "enter", " ":
+		return m.answer(m.dialogYes)
+	case "left", "right", "tab", "shift+tab", "h", "l":
+		m.dialogYes = !m.dialogYes
+	case "ctrl+c":
+		return m.quit()
+	}
+	return m, nil
+}
+
+func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
+	s := k.String()
+	switch s {
+	case "ctrl+s":
+		return m.save()
+	case "esc", "ctrl+q":
+		return m.requestQuit()
+	case "ctrl+c":
+		return m.requestQuit()
+	case "up", "shift+tab":
+		m.move(-1)
+		return m, nil
+	case "down", "tab":
+		m.move(1)
+		return m, nil
+	case "pgup":
+		m.scrollBy(-m.layout().bodyH)
+		return m, nil
+	case "pgdown":
+		m.scrollBy(m.layout().bodyH)
+		return m, nil
+	}
+	m.msg = ""
+
+	f := m.focusedField()
+	if f == nil { // a button has focus
+		b := m.focus - len(m.fields)
+		switch s {
+		case "left":
+			m.focus = len(m.fields) + (b+numButtons-1)%numButtons
+		case "right":
+			m.focus = len(m.fields) + (b+1)%numButtons
+		case "enter", " ":
+			return m.activate(b)
+		}
+		return m, nil
+	}
+
+	switch f.kind {
+	case kindToggle:
+		switch s {
+		case "left", "right", " ", "enter":
+			m.toggle(*f)
+		}
+	case kindChoice:
+		switch s {
+		case "left":
+			m.cycle(*f, -1)
+		case "right", " ", "enter":
+			m.cycle(*f, 1)
+		}
+	case kindNumber:
+		switch {
+		case s == "left":
+			m.step(*f, -1)
+		case s == "right":
+			m.step(*f, 1)
+		case s == "enter":
+			m.move(1)
+		case k.Type == tea.KeyBackspace:
+			m.editBuffer(*f, "", true, false)
+		case k.Type == tea.KeyCtrlU:
+			m.editBuffer(*f, "", false, true)
+		case k.Type == tea.KeyRunes:
+			m.editBuffer(*f, string(k.Runes), false, false)
+		}
+	case kindText, kindColor:
+		switch {
+		case s == "enter":
+			m.move(1)
+		case k.Type == tea.KeyBackspace:
+			m.editBuffer(*f, "", true, false)
+		case k.Type == tea.KeyCtrlU:
+			m.editBuffer(*f, "", false, true)
+		case k.Type == tea.KeySpace:
+			m.editBuffer(*f, " ", false, false)
+		case k.Type == tea.KeyRunes:
+			m.editBuffer(*f, string(k.Runes), false, false)
+		}
+	}
+	return m, nil
+}
+
+// ---------- mouse ----------
+
+func isClick(e tea.MouseMsg) bool {
+	return e.Button == tea.MouseButtonLeft && e.Action == tea.MouseActionRelease
+}
+
+func inZone(id string, e tea.MouseMsg) bool { return zone.Get(id).InBounds(e) }
+
+func (m Model) rowID(i int) string        { return m.prefix + "row:" + strconv.Itoa(i) }
+func (m Model) ctlID(i int) string        { return m.prefix + "ctl:" + strconv.Itoa(i) }
+func (m Model) prevID(i int) string       { return m.prefix + "prev:" + strconv.Itoa(i) }
+func (m Model) nextID(i int) string       { return m.prefix + "next:" + strconv.Itoa(i) }
+func (m Model) buttonID(b int) string     { return m.prefix + "btn:" + strconv.Itoa(b) }
+func (m Model) dialogYesID() string       { return m.prefix + "dlg:yes" }
+func (m Model) dialogNoID() string        { return m.prefix + "dlg:no" }
+func (m Model) fieldIndex(key string) int { return fieldIndex(m.fields, key) }
+
+func fieldIndex(fields []field, key string) int {
+	for i, f := range fields {
+		if f.key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+func (m Model) dialogMouse(e tea.MouseMsg) (Model, tea.Cmd) {
+	if !isClick(e) {
+		return m, nil
+	}
+	switch {
+	case inZone(m.dialogYesID(), e):
+		return m.answer(true)
+	case inZone(m.dialogNoID(), e):
+		return m.answer(false)
+	}
+	return m, nil
+}
+
+func (m Model) handleMouse(e tea.MouseMsg) (Model, tea.Cmd) {
+	switch e.Button {
+	case tea.MouseButtonWheelUp:
+		m.scrollBy(-3)
+		return m, nil
+	case tea.MouseButtonWheelDown:
+		m.scrollBy(3)
+		return m, nil
+	}
+	if !isClick(e) {
+		return m, nil
+	}
+	for b := 0; b < numButtons; b++ {
+		if inZone(m.buttonID(b), e) {
+			m.setFocus(len(m.fields) + b)
+			return m.activate(b)
+		}
+	}
+	// only rows on screen: zones of rows scrolled away may be stale
+	first, last := m.visibleFields()
+	for i := first; i <= last; i++ {
+		f := m.fields[i]
+		switch {
+		case inZone(m.prevID(i), e):
+			m.setFocus(i)
+			if f.kind == kindNumber {
+				m.step(f, -1)
+			} else {
+				m.cycle(f, -1)
+			}
+		case inZone(m.nextID(i), e):
+			m.setFocus(i)
+			if f.kind == kindNumber {
+				m.step(f, 1)
+			} else {
+				m.cycle(f, 1)
+			}
+		case inZone(m.ctlID(i), e):
+			m.setFocus(i)
+			switch f.kind {
+			case kindToggle:
+				m.toggle(f)
+			case kindChoice:
+				m.cycle(f, 1)
+			}
+		case inZone(m.rowID(i), e):
+			m.setFocus(i)
+		default:
+			continue
+		}
+		m.msg = ""
+		return m, nil
+	}
+	return m, nil
+}

@@ -1,0 +1,211 @@
+// Package config holds the user settings (~/.config/navi/config.json).
+//
+// The active settings are read with Get(); main loads them once at startup
+// with Load and installs them with Set. Unknown or invalid values fall back
+// to the defaults, so a hand-edited file can never break navi.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+// Config is the full set of user settings. JSON names are the file format.
+type Config struct {
+	// Appearance
+	Language     string `json:"language"`      // "auto" or a language code ("en", "pt-BR", …)
+	AccentColor  string `json:"accent_color"`  // hex color, e.g. "#3582BD"
+	ShowSidebar  bool   `json:"show_sidebar"`  // folder tree on the left
+	SidebarWidth int    `json:"sidebar_width"` // percent of the screen (15–50)
+
+	// Files and lists
+	ShowHidden bool   `json:"show_hidden"` // show dotfiles by default
+	SortBy     string `json:"sort_by"`     // "name" | "size" | "modified"
+	SortDesc   bool   `json:"sort_desc"`
+	DateFormat string `json:"date_format"` // "locale" | "iso" ("2006-01-02 15:04")
+	SizeUnits  string `json:"size_units"`  // "binary" (KB = 1024) | "decimal" (kB = 1000)
+
+	// Behavior
+	StartDir         string `json:"start_dir"`          // "current" | "home" | "last"
+	ConfirmTrash     bool   `json:"confirm_trash"`      // ask before moving to the trash
+	TypeAhead        bool   `json:"type_ahead"`         // letters in the list jump to items
+	OpenWithWindows  bool   `json:"open_with_windows"`  // WSL: open files with the Windows default app
+	Editor           string `json:"editor"`             // terminal editor ("" = nano, then $EDITOR, then vi)
+	DoubleClickMs    int    `json:"double_click_ms"`    // double-click interval (200–1000)
+	SearchMaxResults int    `json:"search_max_results"` // 100–50000
+	MouseHover       bool   `json:"mouse_hover"`        // track mouse movement (menu hover)
+}
+
+// Defaults returns the factory settings.
+func Defaults() Config {
+	return Config{
+		Language:         "auto",
+		AccentColor:      "#3582BD",
+		ShowSidebar:      true,
+		SidebarWidth:     30,
+		ShowHidden:       false,
+		SortBy:           "name",
+		SortDesc:         false,
+		DateFormat:       "locale",
+		SizeUnits:        "binary",
+		StartDir:         "current",
+		ConfirmTrash:     false,
+		TypeAhead:        true,
+		OpenWithWindows:  true,
+		Editor:           "",
+		DoubleClickMs:    500,
+		SearchMaxResults: 5000,
+		MouseHover:       true,
+	}
+}
+
+var (
+	mu  sync.RWMutex
+	cur = Defaults()
+)
+
+// Get returns the active settings.
+func Get() Config {
+	mu.RLock()
+	defer mu.RUnlock()
+	return cur
+}
+
+// Set installs c (normalized) as the active settings.
+func Set(c Config) {
+	mu.Lock()
+	defer mu.Unlock()
+	cur = c.Normalize()
+}
+
+// Dir returns navi's configuration directory ($XDG_CONFIG_HOME/navi or
+// ~/.config/navi).
+func Dir() string {
+	if x := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
+		return filepath.Join(x, "navi")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".config", "navi")
+}
+
+// Path returns the settings file path.
+func Path() string {
+	d := Dir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, "config.json")
+}
+
+// Load reads the settings from path. A missing file returns the defaults
+// without error; fields absent from the file keep their defaults.
+func Load(path string) (Config, error) {
+	c := Defaults()
+	if path == "" {
+		return c, nil
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return Defaults(), err
+	}
+	return c.Normalize(), nil
+}
+
+// Save writes c to path atomically (temporary file + rename), mode 0600.
+func Save(path string, c Config) error {
+	if path == "" {
+		return errors.New("config: no path")
+	}
+	b, err := json.MarshalIndent(c.Normalize(), "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path, append(b, '\n'))
+}
+
+// writeAtomic writes data to path through a temporary file in the same
+// directory (mode 0600) and a rename, creating the directory with mode 0700.
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".navi-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// Normalize replaces invalid values with the defaults.
+func (c Config) Normalize() Config {
+	d := Defaults()
+	if c.Language == "" {
+		c.Language = d.Language
+	}
+	if !ValidColor(c.AccentColor) {
+		c.AccentColor = d.AccentColor
+	}
+	if c.SidebarWidth < 15 || c.SidebarWidth > 50 {
+		c.SidebarWidth = d.SidebarWidth
+	}
+	switch c.SortBy {
+	case "name", "size", "modified":
+	default:
+		c.SortBy = d.SortBy
+	}
+	switch c.DateFormat {
+	case "locale", "iso":
+	default:
+		c.DateFormat = d.DateFormat
+	}
+	switch c.SizeUnits {
+	case "binary", "decimal":
+	default:
+		c.SizeUnits = d.SizeUnits
+	}
+	switch c.StartDir {
+	case "current", "home", "last":
+	default:
+		c.StartDir = d.StartDir
+	}
+	if c.DoubleClickMs < 200 || c.DoubleClickMs > 1000 {
+		c.DoubleClickMs = d.DoubleClickMs
+	}
+	if c.SearchMaxResults < 100 || c.SearchMaxResults > 50000 {
+		c.SearchMaxResults = d.SearchMaxResults
+	}
+	return c
+}
+
+// ValidColor reports whether s is a #RRGGBB hex color.
+func ValidColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for _, r := range s[1:] {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F') {
+			return false
+		}
+	}
+	return true
+}
