@@ -78,7 +78,7 @@ func TestQAFolderMenuFullOrder(t *testing.T) {
 	d := mkTree(t)
 	m := sized(New(d), 120, 30)
 	m.menu = m.folderMenu(10, 10)
-	want := "New file,New folder,|,Paste(x),|,Open terminal here,Open in Windows Explorer,Open in VS Code"
+	want := "New file,New folder,|,Paste(x),|,Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path"
 	if got := qaMenuShape(m); got != want {
 		t.Errorf("folder menu:\n got %s\nwant %s", got, want)
 	}
@@ -90,7 +90,7 @@ func TestQAFolderMenuFullOrder(t *testing.T) {
 	m.cursor = IndexOf(m.entries, "beta")
 	m, _ = qaKey(m, tea.KeyCtrlC)
 	m.menu = m.folderMenu(10, 10)
-	want = "New file,New folder,|,Paste,Undo Delete,|,Open terminal here,Open in Windows Explorer,Open in VS Code"
+	want = "New file,New folder,|,Paste,Undo Delete,|,Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path"
 	if got := qaMenuShape(m); got != want {
 		t.Errorf("folder menu with journal:\n got %s\nwant %s", got, want)
 	}
@@ -110,7 +110,7 @@ func TestQAItemMenuFullOrder(t *testing.T) {
 	m.cursor = IndexOf(m.entries, "package ç.zip")
 	m.menu = m.itemMenu(m.cursor, 10, 10)
 	want := "Open,|,Copy,Cut,|,Move to Trash,Delete permanently,Rename,|," +
-		"Open terminal here,Open in Windows Explorer,Open in VS Code,|," +
+		"Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path,|," +
 		`Compress to ZIP file,Extract here,Extract to "package ç/",|,Properties`
 	if got := qaMenuShape(m); got != want {
 		t.Errorf("item menu:\n got %s\nwant %s", got, want)

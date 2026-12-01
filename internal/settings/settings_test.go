@@ -109,23 +109,41 @@ func isQuit(cmd tea.Cmd) bool {
 }
 
 func TestEveryConfigFieldHasAControl(t *testing.T) {
-	m := New("", config.Defaults(), nil)
-	// one control per field of config.Config
-	if want := 17; len(m.fields) != want {
-		t.Fatalf("%d fields, want %d (a setting is missing from the panel?)", len(m.fields), want)
-	}
-	for _, f := range m.fields {
-		for _, k := range []string{"settings." + f.key, "settings." + f.key + "_desc"} {
-			if i18n.T(k) == k {
-				t.Errorf("missing translation %q", k)
-			}
+	orig := isWSL
+	t.Cleanup(func() { isWSL = orig })
+
+	for _, tc := range []struct {
+		wsl  bool
+		want int
+	}{
+		{false, 17},
+		{true, 18},
+	} {
+		isWSL = func() bool { return tc.wsl }
+		m := New("", config.Defaults(), nil)
+		if len(m.fields) != tc.want {
+			t.Fatalf("wsl=%v: %d fields, want %d", tc.wsl, len(m.fields), tc.want)
 		}
-		if f.kind == kindChoice {
-			for _, o := range f.opts(*f.s(&m.cfg)) {
-				if strings.HasPrefix(o.label, "settings.") {
-					t.Errorf("missing translation for option %q of %s", o.value, f.key)
+		hasCopyFmt := false
+		for _, f := range m.fields {
+			if f.key == "copy_path_format" {
+				hasCopyFmt = true
+			}
+			for _, k := range []string{"settings." + f.key, "settings." + f.key + "_desc"} {
+				if i18n.T(k) == k {
+					t.Errorf("missing translation %q", k)
 				}
 			}
+			if f.kind == kindChoice {
+				for _, o := range f.opts(*f.s(&m.cfg)) {
+					if strings.HasPrefix(o.label, "settings.") {
+						t.Errorf("missing translation for option %q of %s", o.value, f.key)
+					}
+				}
+			}
+		}
+		if hasCopyFmt != tc.wsl {
+			t.Errorf("wsl=%v: copy_path_format present = %v", tc.wsl, hasCopyFmt)
 		}
 	}
 }

@@ -33,6 +33,7 @@ type Config struct {
 	ConfirmTrash     bool   `json:"confirm_trash"`      // ask before moving to the trash
 	TypeAhead        bool   `json:"type_ahead"`         // letters in the list jump to items
 	OpenWithWindows  bool   `json:"open_with_windows"`  // WSL: open files with the Windows default app
+	CopyPathFormat   string `json:"copy_path_format"`   // WSL: "linux" | "windows" (for Ctrl+Shift+C)
 	Editor           string `json:"editor"`             // terminal editor ("" = nano, then $EDITOR, then vi)
 	DoubleClickMs    int    `json:"double_click_ms"`    // double-click interval (200–1000)
 	SearchMaxResults int    `json:"search_max_results"` // 100–50000
@@ -55,6 +56,7 @@ func Defaults() Config {
 		ConfirmTrash:     false,
 		TypeAhead:        true,
 		OpenWithWindows:  true,
+		CopyPathFormat:   "linux",
 		Editor:           "",
 		DoubleClickMs:    500,
 		SearchMaxResults: 5000,
@@ -187,6 +189,11 @@ func (c Config) Normalize() Config {
 	case "current", "home", "last":
 	default:
 		c.StartDir = d.StartDir
+	}
+	switch c.CopyPathFormat {
+	case "linux", "windows":
+	default:
+		c.CopyPathFormat = d.CopyPathFormat
 	}
 	if c.DoubleClickMs < 200 || c.DoubleClickMs > 1000 {
 		c.DoubleClickMs = d.DoubleClickMs

@@ -19,6 +19,7 @@ invalid values fall back to the defaults below.
 | `confirm_trash` | `false` | boolean | Ask before moving items to the Trash. |
 | `type_ahead` | `true` | boolean | Typing in the list selects matching items. |
 | `open_with_windows` | `true` | boolean | On WSL, open files with the Windows default application. |
+| `copy_path_format` | `linux` | `linux`, `windows` | On WSL, path format copied by `Ctrl+Shift+C` / `Alt+C` (hidden on Linux). |
 | `editor` | empty | command | Terminal editor. Empty uses nano, then `$EDITOR`, then vi. |
 | `double_click_ms` | `500` | 200–1000 | Double-click interval in milliseconds. |
 | `search_max_results` | `5000` | 100–50000 | Maximum number of search results. |

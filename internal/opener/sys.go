@@ -80,6 +80,8 @@ type Sys struct {
 	Term     string // Linux graphical terminal
 	TermName string // base name of the graphical terminal (selects the arguments)
 	Shell    string // shell for the terminal-only mode
+	ClipTool string // Linux clipboard tool (wl-copy, xclip, xsel)
+	ClipArgs []string
 	wslPath  func(string) (string, error)
 }
 
@@ -157,6 +159,20 @@ func DetectWith(e Env) Sys {
 			if p := e.look(t); p != "" {
 				s.Term, s.TermName = p, t
 				break
+			}
+		}
+		if e.getenv("WAYLAND_DISPLAY") != "" {
+			if p := e.look("wl-copy"); p != "" {
+				s.ClipTool = p
+			}
+		}
+		if s.ClipTool == "" {
+			if p := e.look("xclip"); p != "" {
+				s.ClipTool, s.ClipArgs = p, []string{"-selection", "clipboard"}
+			} else if p := e.look("xsel"); p != "" {
+				s.ClipTool, s.ClipArgs = p, []string{"--clipboard", "--input"}
+			} else if p := e.look("wl-copy"); p != "" {
+				s.ClipTool = p
 			}
 		}
 	}
@@ -241,9 +257,10 @@ func (l Launch) Command() *exec.Cmd {
 }
 
 var (
-	ErrBadPath   = errors.New("invalid path")
-	ErrNoTool    = errors.New("no program available for this action")
-	ErrUnsafeWin = errors.New("the path has characters that cannot be passed safely to Windows")
+	ErrBadPath     = errors.New("invalid path")
+	ErrNoTool      = errors.New("no program available for this action")
+	ErrNoClipboard = errors.New("no clipboard tool found (install wl-copy or xclip)")
+	ErrUnsafeWin   = errors.New("the path has characters that cannot be passed safely to Windows")
 )
 
 // checkPath requires a clean absolute path (so it starts with "/" and never with "-").
@@ -405,4 +422,34 @@ func (s Sys) VSCode(path string, isDir bool) (Launch, error) {
 		dir = filepath.Dir(path)
 	}
 	return Launch{Path: s.Code, Args: []string{path}, Dir: dir}, nil
+}
+
+// WindowsPath converts an absolute Linux path into its Windows equivalent on WSL.
+func (s Sys) WindowsPath(path string) (string, error) {
+	if err := checkPath(path); err != nil {
+		return "", err
+	}
+	if s.Kind != KindWSL || s.wslPath == nil {
+		return "", ErrNoTool
+	}
+	return s.wslPath(path)
+}
+
+// SetClipboard writes text to the system clipboard (Windows clipboard on WSL,
+// or wl-copy / xclip / xsel on Linux GUI).
+func (s Sys) SetClipboard(ctx context.Context, text string) error {
+	if s.Kind == KindWSL {
+		return SetWindowsClipboard(ctx, text)
+	}
+	if s.ClipTool == "" {
+		return ErrNoClipboard
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, s.ClipTool, s.ClipArgs...)
+	cmd.Stdin = strings.NewReader(text)
+	return cmd.Run()
 }

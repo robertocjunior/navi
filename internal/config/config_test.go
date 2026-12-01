@@ -99,3 +99,18 @@ func TestLastDirRoundTrip(t *testing.T) {
 		t.Errorf("file should be ignored, got %q", got)
 	}
 }
+
+func TestCopyPathFormatConfig(t *testing.T) {
+	if got := Defaults().CopyPathFormat; got != "linux" {
+		t.Fatalf("default CopyPathFormat = %q, want linux", got)
+	}
+	c := Defaults()
+	c.CopyPathFormat = "windows"
+	if got := c.Normalize().CopyPathFormat; got != "windows" {
+		t.Errorf("windows CopyPathFormat = %q", got)
+	}
+	c.CopyPathFormat = "bogus"
+	if got := c.Normalize().CopyPathFormat; got != "linux" {
+		t.Errorf("invalid CopyPathFormat = %q, want linux", got)
+	}
+}

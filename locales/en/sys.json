@@ -3,6 +3,13 @@
   "sys.open_explorer": "Open in Windows Explorer",
   "sys.open_file_manager": "Open in file manager",
   "sys.open_vscode": "Open in VS Code",
+  "sys.copy_path": "Copy path",
+  "sys.copy_win_path": "Copy Windows path",
+  "sys.path_copied": {
+    "one": "Path copied: {path}",
+    "other": "{count} paths copied"
+  },
+  "sys.copy_path_failed": "Could not copy path: {error}",
   "sys.app_terminal": "terminal",
   "sys.app_explorer": "Windows Explorer",
   "sys.app_file_manager": "file manager",
@@ -25,7 +32,10 @@
   "sys.err_dangerous": "Windows executable type, not opened for safety",
   "sys.err_no_powershell": "powershell.exe not found",
   "sys.err_no_editor": "no editor found (install nano)",
+  "sys.err_no_clipboard": "no clipboard tool found (install wl-copy or xclip)",
   "sys.err_inline": "interactive command cannot run in the background",
   "sys.help_key": "Right-click",
-  "sys.help_desc": "Open terminal here · Explorer/file manager · VS Code"
+  "sys.help_desc": "Open terminal here · Explorer/file manager · VS Code",
+  "sys.help_copy_key": "Ctrl+Shift+C / Alt+C",
+  "sys.help_copy_desc": "copies item path (Linux / Windows on WSL)"
 }

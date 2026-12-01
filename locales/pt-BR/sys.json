@@ -3,6 +3,13 @@
   "sys.open_explorer": "Abrir no Explorer do Windows",
   "sys.open_file_manager": "Abrir no gerenciador de arquivos",
   "sys.open_vscode": "Abrir no VS Code",
+  "sys.copy_path": "Copiar caminho",
+  "sys.copy_win_path": "Copiar caminho Windows",
+  "sys.path_copied": {
+    "one": "Caminho copiado: {path}",
+    "other": "{count} caminhos copiados"
+  },
+  "sys.copy_path_failed": "Não foi possível copiar o caminho: {error}",
   "sys.app_terminal": "terminal",
   "sys.app_explorer": "Explorer",
   "sys.app_file_manager": "gerenciador de arquivos",
@@ -25,7 +32,10 @@
   "sys.err_dangerous": "tipo executável no Windows: não foi aberto por segurança",
   "sys.err_no_powershell": "powershell.exe não encontrado",
   "sys.err_no_editor": "nenhum editor encontrado (instale o nano)",
+  "sys.err_no_clipboard": "nenhuma ferramenta de área de transferência encontrada (instale wl-copy ou xclip)",
   "sys.err_inline": "comando interativo não pode ser desacoplado",
   "sys.help_key": "botão direito",
-  "sys.help_desc": "abrir terminal aqui · Explorer/gerenciador · VS Code"
+  "sys.help_desc": "abrir terminal aqui · Explorer/gerenciador · VS Code",
+  "sys.help_copy_key": "Ctrl+Shift+C / Alt+C",
+  "sys.help_copy_desc": "copia caminho do item (Linux / Windows no WSL)"
 }

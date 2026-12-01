@@ -1,6 +1,7 @@
 package explorer
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/robertocjunior/navi/internal/config"
 	"github.com/robertocjunior/navi/internal/i18n"
 	"github.com/robertocjunior/navi/internal/opener"
 )
@@ -56,7 +58,7 @@ func envFor(wsl bool, vars map[string]string, progs ...string) opener.Env {
 func sysLabels(m Model) []string {
 	var out []string
 	for _, l := range menuLabels(m) {
-		if strings.HasPrefix(l, "Open ") && l != "Open" {
+		if (strings.HasPrefix(l, "Open ") && l != "Open") || l == "Copy path" || l == "Copy Windows path" {
 			out = append(out, l)
 		}
 	}
@@ -70,13 +72,13 @@ func TestSysMenuByEnvironment(t *testing.T) {
 		want []string
 	}{
 		{"wsl", opener.DetectWith(envFor(true, map[string]string{"WSL_DISTRO_NAME": "Ubuntu"}, "wt.exe", "explorer.exe", "code")),
-			[]string{"Open terminal here", "Open in Windows Explorer", "Open in VS Code"}},
+			[]string{"Open terminal here", "Open in Windows Explorer", "Open in VS Code", "Copy path", "Copy Windows path"}},
 		{"wsl without code", opener.DetectWith(envFor(true, nil, "wt.exe", "explorer.exe")),
-			[]string{"Open terminal here", "Open in Windows Explorer"}},
+			[]string{"Open terminal here", "Open in Windows Explorer", "Copy path", "Copy Windows path"}},
 		{"gui", opener.DetectWith(envFor(false, map[string]string{"DISPLAY": ":0"}, "xterm", "xdg-open", "code")),
-			[]string{"Open terminal here", "Open in file manager", "Open in VS Code"}},
+			[]string{"Open terminal here", "Open in file manager", "Open in VS Code", "Copy path"}},
 		{"cli", opener.DetectWith(envFor(false, nil, "code", "xdg-open")),
-			[]string{"Open terminal here"}},
+			[]string{"Open terminal here", "Copy path"}},
 	}
 	for _, c := range cases {
 		installSys(t, c.s)
@@ -212,5 +214,102 @@ func TestSysErrText(t *testing.T) {
 	}
 	if got := sysErrText(errors.New("boom\x1b[2J")); got == "" || strings.Contains(got, "\x1b") {
 		t.Errorf("system error: %q", got)
+	}
+}
+
+func installFakeClipboard(t *testing.T, clipErr error) *[]string {
+	t.Helper()
+	var copied []string
+	oc := sysCopyClipboard
+	t.Cleanup(func() { sysCopyClipboard = oc })
+	sysCopyClipboard = func(_ context.Context, _ opener.Sys, text string) error {
+		if clipErr != nil {
+			return clipErr
+		}
+		copied = append(copied, text)
+		return nil
+	}
+	return &copied
+}
+
+func TestCopyPathMenuAndShortcuts(t *testing.T) {
+	origCfg := config.Get()
+	t.Cleanup(func() { config.Set(origCfg) })
+
+	wsl := opener.DetectWith(envFor(true, nil, "wt.exe", "explorer.exe"))
+	gui := opener.DetectWith(envFor(false, map[string]string{"DISPLAY": ":0"}, "xterm", "xdg-open", "xclip"))
+
+	// 1. Right-click Copy path vs Copy Windows path on WSL
+	installSys(t, wsl)
+	copied := installFakeClipboard(t, nil)
+	d := mkTree(t)
+	m := sized(New(d), 100, 30)
+	render(m)
+	m.cursor = IndexOf(m.entries, "file.txt")
+	m = rclickItem(m, "file.txt")
+	m, cmd := choose(t, m, "Copy path")
+	m = drain(m, cmd)
+	wantLinux := filepath.Join(d, "file.txt")
+	if len(*copied) != 1 || (*copied)[0] != wantLinux || m.msgErr {
+		t.Fatalf("Copy path: copied=%v msg=%q err=%v", *copied, m.msg, m.msgErr)
+	}
+
+	m = rclickItem(m, "file.txt")
+	m, cmd = choose(t, m, "Copy Windows path")
+	m = drain(m, cmd)
+	wantWin := `C:\fake` + strings.ReplaceAll(wantLinux, "/", `\`)
+	if len(*copied) != 2 || (*copied)[1] != wantWin || m.msgErr {
+		t.Fatalf("Copy Windows path: copied=%v msg=%q err=%v", *copied, m.msg, m.msgErr)
+	}
+
+	// 2. Multi-selection joins paths with newline
+	m.marked = map[string]bool{"file.txt": true, "alpha": true}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true}) // Alt+C
+	m = drain(m, cmd)
+	if len(*copied) != 3 || !strings.Contains((*copied)[2], "\n") {
+		t.Fatalf("multi-select Alt+C: copied=%v", *copied)
+	}
+	m.marked = nil
+
+	// 3. WSL with copy_path_format="windows" copies Windows path on Alt+C / Ctrl+Shift+C
+	c := config.Defaults()
+	c.CopyPathFormat = "windows"
+	config.Set(c)
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	m = drain(m, cmd)
+	if len(*copied) != 4 || (*copied)[3] != wantWin {
+		t.Fatalf("WSL windows mode: copied=%v want %q", *copied, wantWin)
+	}
+
+	// 4. Plain Linux ignores copy_path_format="windows" and always copies Linux path
+	installSys(t, gui)
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	m = drain(m, cmd)
+	if len(*copied) != 5 || (*copied)[4] != wantLinux {
+		t.Fatalf("Linux should always copy Linux path: copied=%v want %q", *copied, wantLinux)
+	}
+
+	// 5. Tree focus copies tree folder path; ".." copies current dir
+	m.focus = paneTree
+	m.tcursor = 0
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	m = drain(m, cmd)
+	if len(*copied) != 6 || (*copied)[5] != m.trows[0].Path {
+		t.Fatalf("tree focus copy: copied=%v want %q", *copied, m.trows[0].Path)
+	}
+	m.focus = paneList
+	m.cursor = 0 // ".."
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	m = drain(m, cmd)
+	if len(*copied) != 7 || (*copied)[6] != d {
+		t.Fatalf("parent row copy: copied=%v want %q", *copied, d)
+	}
+
+	// 6. Clipboard error shows translated error message
+	installFakeClipboard(t, opener.ErrNoClipboard)
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	m = drain(m, cmd)
+	if !m.msgErr || !strings.Contains(m.msg, i18n.T("sys.err_no_clipboard")) {
+		t.Fatalf("expected translated clipboard error, got msg=%q err=%v", m.msg, m.msgErr)
 	}
 }

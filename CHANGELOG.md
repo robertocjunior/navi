@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-01
+
+Codename: **Link**.
+
+### Added
+- Context menu actions **Copy path** (Linux/WSL) and **Copy Windows path** (WSL only, via `wslpath -w`).
+- Keyboard shortcut `Ctrl+Shift+C` (and `Alt+C` fallback) to copy focused/selected item paths (or current/tree folder path) to the system clipboard (`wl-copy`/`xclip`/`xsel` on Linux, Windows clipboard on WSL).
+- WSL-only `copy_path_format` setting (`linux` default, `windows` optional) in `navi --config`; hidden and locked to Linux on plain Linux.
+
 ## [0.3.0] - 2026-12-01
 
 Codename: **Link**.
@@ -38,6 +47,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[0.4.0]: https://github.com/robertocjunior/navi/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/robertocjunior/navi/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/robertocjunior/navi/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/robertocjunior/navi/releases/tag/v0.1.0

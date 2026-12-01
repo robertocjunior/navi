@@ -1,6 +1,7 @@
 package opener
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -226,5 +227,42 @@ func TestStartDetached(t *testing.T) {
 	}
 	if err := StartDetached(Launch{Path: "/does/not/exist"}); err == nil {
 		t.Error("a missing executable should fail")
+	}
+}
+
+func TestWindowsPathAndClipboard(t *testing.T) {
+	wsl := DetectWith(fakeEnv(true, nil))
+	win, err := wsl.WindowsPath("/home/u/file.txt")
+	if err != nil || win != `\\wsl.localhost\Ubuntu\home\u\file.txt` {
+		t.Fatalf("WindowsPath = %q, %v", win, err)
+	}
+	if _, err := wsl.WindowsPath("relative/path"); !errors.Is(err, ErrBadPath) {
+		t.Errorf("relative path: %v", err)
+	}
+
+	guiWayland := DetectWith(fakeEnv(false, map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, "wl-copy", "xclip"))
+	if guiWayland.ClipTool != "/bin/wl-copy" || len(guiWayland.ClipArgs) != 0 {
+		t.Errorf("wayland clip = %q %v", guiWayland.ClipTool, guiWayland.ClipArgs)
+	}
+	if _, err := guiWayland.WindowsPath("/home/u/file.txt"); !errors.Is(err, ErrNoTool) {
+		t.Errorf("non-WSL WindowsPath: %v", err)
+	}
+
+	guiX11 := DetectWith(fakeEnv(false, map[string]string{"DISPLAY": ":0"}, "xclip", "xsel"))
+	if guiX11.ClipTool != "/bin/xclip" || len(guiX11.ClipArgs) != 2 {
+		t.Errorf("x11 xclip = %q %v", guiX11.ClipTool, guiX11.ClipArgs)
+	}
+
+	guiXsel := DetectWith(fakeEnv(false, map[string]string{"DISPLAY": ":0"}, "xsel"))
+	if guiXsel.ClipTool != "/bin/xsel" || len(guiXsel.ClipArgs) != 2 {
+		t.Errorf("x11 xsel = %q %v", guiXsel.ClipTool, guiXsel.ClipArgs)
+	}
+
+	cli := DetectWith(fakeEnv(false, nil, "xclip"))
+	if cli.ClipTool != "" {
+		t.Errorf("cli should not detect GUI clipboard tool, got %q", cli.ClipTool)
+	}
+	if err := cli.SetClipboard(context.Background(), "hello"); !errors.Is(err, ErrNoClipboard) {
+		t.Errorf("cli SetClipboard = %v, want ErrNoClipboard", err)
 	}
 }

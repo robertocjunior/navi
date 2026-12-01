@@ -3,7 +3,11 @@ package settings
 import (
 	"github.com/robertocjunior/navi/internal/config"
 	"github.com/robertocjunior/navi/internal/i18n"
+	"github.com/robertocjunior/navi/internal/opener"
 )
+
+// Injection point (replaced in tests).
+var isWSL = opener.IsWSL
 
 // kind is the control used to edit a field.
 type kind int
@@ -74,7 +78,7 @@ func languageOptions(cur string) []option {
 
 // allFields lists every setting of config.Config, in display order.
 func allFields() []field {
-	return []field{
+	fields := []field{
 		// Appearance
 		{key: "language", section: secAppearance, kind: kindChoice,
 			s: func(c *config.Config) *string { return &c.Language }, opts: languageOptions},
@@ -106,13 +110,22 @@ func allFields() []field {
 			b: func(c *config.Config) *bool { return &c.TypeAhead }},
 		{key: "open_with_windows", section: secBehavior, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.OpenWithWindows }},
-		{key: "editor", section: secBehavior, kind: kindText,
-			s: func(c *config.Config) *string { return &c.Editor }},
-		{key: "double_click_ms", section: secBehavior, kind: kindNumber,
-			n: func(c *config.Config) *int { return &c.DoubleClickMs }, min: 200, max: 1000, step: 50, unit: " ms"},
-		{key: "search_max_results", section: secBehavior, kind: kindNumber,
-			n: func(c *config.Config) *int { return &c.SearchMaxResults }, min: 100, max: 50000, step: 500},
-		{key: "mouse_hover", section: secBehavior, kind: kindToggle,
-			b: func(c *config.Config) *bool { return &c.MouseHover }},
 	}
+	if isWSL() {
+		fields = append(fields, field{
+			key: "copy_path_format", section: secBehavior, kind: kindChoice,
+			s:    func(c *config.Config) *string { return &c.CopyPathFormat },
+			opts: fixedOptions("copy_path_format", "linux", "windows"),
+		})
+	}
+	return append(fields,
+		field{key: "editor", section: secBehavior, kind: kindText,
+			s: func(c *config.Config) *string { return &c.Editor }},
+		field{key: "double_click_ms", section: secBehavior, kind: kindNumber,
+			n: func(c *config.Config) *int { return &c.DoubleClickMs }, min: 200, max: 1000, step: 50, unit: " ms"},
+		field{key: "search_max_results", section: secBehavior, kind: kindNumber,
+			n: func(c *config.Config) *int { return &c.SearchMaxResults }, min: 100, max: 50000, step: 500},
+		field{key: "mouse_hover", section: secBehavior, kind: kindToggle,
+			b: func(c *config.Config) *bool { return &c.MouseHover }},
+	)
 }
