@@ -109,10 +109,17 @@
       color: var(--muted);
     }
 
-    .site-nav {
+    .header-right {
       display: flex;
       align-items: center;
       gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: 16px;
       flex-wrap: wrap;
       font-family: var(--mono);
       font-size: 13px;
@@ -125,6 +132,39 @@
     .site-nav a:hover {
       color: var(--text);
       text-decoration: none;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+    }
+
+    .lang-btn {
+      border: 0;
+      border-right: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 2px 8px;
+      cursor: pointer;
+      line-height: 1.4;
+    }
+
+    .lang-btn:last-child {
+      border-right: 0;
+    }
+
+    .lang-btn:hover {
+      color: var(--text);
+      background: var(--surface-alt);
+    }
+
+    .lang-btn.active {
+      background: var(--accent);
+      color: #FFFFFF;
+      font-weight: 700;
     }
 
     /* Sections */
@@ -422,7 +462,7 @@
     .tui-list-head,
     .tui-file-row {
       display: grid;
-      grid-template-columns: minmax(140px, 1fr) 82px 144px;
+      grid-template-columns: minmax(140px, 1fr) 82px 154px;
       gap: 8px;
       padding: 2px 10px;
       align-items: center;
@@ -860,31 +900,37 @@
         <span class="badge">navi</span>
         <span class="brand-meta">v0.3.0 (Link) · Linux / WSL</span>
       </div>
-      <nav class="site-nav" aria-label="Primary">
-        <a href="#install">Install</a>
-        <a href="#features">Features</a>
-        <a href="#shortcuts">Shortcuts</a>
-        <a href="#configuration">Configuration</a>
-        <a href="#security">Security</a>
-        <a href="https://github.com/robertocjunior/navi">GitHub</a>
-      </nav>
+      <div class="header-right">
+        <nav class="site-nav" aria-label="Primary">
+          <a href="#install" data-i18n="nav.install">Install</a>
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#shortcuts" data-i18n="nav.shortcuts">Shortcuts</a>
+          <a href="#configuration" data-i18n="nav.configuration">Configuration</a>
+          <a href="#security" data-i18n="nav.security">Security</a>
+          <a href="https://github.com/robertocjunior/navi">GitHub</a>
+        </nav>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn active" type="button" id="lang-en" data-lang="en">EN</button>
+          <button class="lang-btn" type="button" id="lang-pt" data-lang="pt-BR">PT-BR</button>
+        </div>
+      </div>
     </header>
 
     <section class="section hero" id="install">
-      <h1>A terminal file manager that works the way you expect.</h1>
-      <p>
+      <h1 data-i18n="hero.title">A terminal file manager that works the way you expect.</h1>
+      <p data-i18n="hero.subtitle">
         Two-pane file manager for Linux and WSL with full mouse support, desktop shortcuts,
         and system integration. Compiled to a single static Go binary with no runtime dependencies.
       </p>
 
       <div class="install-box">
         <div class="install-cmd" id="install-cmd"><span class="install-prompt">$</span>curl -fsSL https://raw.githubusercontent.com/robertocjunior/navi/main/install.sh | sh</div>
-        <button class="copy-btn" type="button" id="copy-btn">Copy</button>
+        <button class="copy-btn" type="button" id="copy-btn" data-i18n="install.copy">Copy</button>
       </div>
 
       <div class="install-meta">
-        <div>Linux x86_64 / arm64 (including WSL) · installs to <code>~/.local/bin</code> · verifies SHA-256 · no sudo</div>
-        <div class="install-meta-links">
+        <div data-i18n-html="install.meta1">Linux x86_64 / arm64 (including WSL) · installs to <code>~/.local/bin</code> · verifies SHA-256 · no sudo</div>
+        <div class="install-meta-links" data-i18n-html="install.meta2">
           Also available via <code>go install github.com/robertocjunior/navi@latest</code> or tarballs on
           <a href="https://github.com/robertocjunior/navi/releases">GitHub Releases</a>.
         </div>
@@ -907,14 +953,14 @@
 
           <div class="tui-panes">
             <div class="tui-tree">
-              <div class="tui-pane-head">Folders</div>
+              <div class="tui-pane-head" data-i18n="tui.folders">Folders</div>
               <div class="tui-tree-list" id="tui-tree-list"></div>
             </div>
             <div class="tui-list">
               <div class="tui-list-head">
-                <span>Name ▲</span>
-                <span>Size</span>
-                <span>Date modified</span>
+                <span data-i18n="tui.col_name">Name ▲</span>
+                <span data-i18n="tui.col_size">Size</span>
+                <span data-i18n="tui.col_date">Date modified</span>
               </div>
               <div class="tui-file-rows" id="tui-file-rows"></div>
             </div>
@@ -922,98 +968,98 @@
 
           <div class="tui-status">
             <span id="tui-counts">2 folders, 3 files</span>
-            <span>Ctrl+C copy · Ctrl+X cut · Esc clear</span>
+            <span data-i18n="tui.status_hint">Ctrl+C copy · Ctrl+X cut · Esc clear</span>
           </div>
 
           <div class="tui-footer">
             <div class="tui-details" id="tui-details"></div>
-            <button class="tui-help-btn" type="button" id="tui-help-btn">F1 Help</button>
+            <button class="tui-help-btn" type="button" id="tui-help-btn" data-i18n="tui.help_btn">F1 Help</button>
           </div>
 
           <div class="tui-help-backdrop" id="tui-help-backdrop" role="dialog" aria-modal="true" aria-label="navi Help">
             <div class="tui-help-box" id="tui-help-box">
-              <div class="tui-help-title">navi — Help</div>
+              <div class="tui-help-title" data-i18n="tui.help_title">navi — Help</div>
               <div class="tui-help-cols">
-                <div class="tui-help-item"><span class="tui-help-key">click in the tree</span><span class="tui-help-desc">opens the folder on the right</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">F2</span><span class="tui-help-desc">renames the item</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">double-click</span><span class="tui-help-desc">enters the folder / opens the file</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Delete</span><span class="tui-help-desc">moves to the Trash (Ctrl+Z undoes)</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">click and drag</span><span class="tui-help-desc">selects several items</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Shift+Delete</span><span class="tui-help-desc">deletes permanently (asks first)</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">right-click</span><span class="tui-help-desc">context menu (focused item or folder)</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Alt+Enter</span><span class="tui-help-desc">properties</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Ctrl+L</span><span class="tui-help-desc">edit the address bar</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Ctrl+F</span><span class="tui-help-desc">searches this folder and subfolders</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Alt+← / Alt+→</span><span class="tui-help-desc">back / forward</span></div>
-                <div class="tui-help-item"><span class="tui-help-key">Ctrl+Q</span><span class="tui-help-desc">quits</span></div>
+                <div class="tui-help-item"><span class="tui-help-key" data-i18n="help.k1">click in the tree</span><span class="tui-help-desc" data-i18n="help.d1">opens the folder on the right</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">F2</span><span class="tui-help-desc" data-i18n="help.d2">renames the item</span></div>
+                <div class="tui-help-item"><span class="tui-help-key" data-i18n="help.k3">double-click</span><span class="tui-help-desc" data-i18n="help.d3">enters the folder / opens the file</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Delete</span><span class="tui-help-desc" data-i18n="help.d4">moves to the Trash (Ctrl+Z undoes)</span></div>
+                <div class="tui-help-item"><span class="tui-help-key" data-i18n="help.k5">click and drag</span><span class="tui-help-desc" data-i18n="help.d5">selects several items</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Shift+Delete</span><span class="tui-help-desc" data-i18n="help.d6">deletes permanently (asks first)</span></div>
+                <div class="tui-help-item"><span class="tui-help-key" data-i18n="help.k7">right-click</span><span class="tui-help-desc" data-i18n="help.d7">context menu (focused item or folder)</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Alt+Enter</span><span class="tui-help-desc" data-i18n="help.d8">properties</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Ctrl+L</span><span class="tui-help-desc" data-i18n="help.d9">edit the address bar</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Ctrl+F</span><span class="tui-help-desc" data-i18n="help.d10">searches this folder and subfolders</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Alt+← / Alt+→</span><span class="tui-help-desc" data-i18n="help.d11">back / forward</span></div>
+                <div class="tui-help-item"><span class="tui-help-key">Ctrl+Q</span><span class="tui-help-desc" data-i18n="help.d12">quits</span></div>
               </div>
               <div class="tui-help-actions">
-                <button class="tui-close-btn" type="button" id="tui-help-close">Close</button>
+                <button class="tui-close-btn" type="button" id="tui-help-close" data-i18n="tui.close">Close</button>
                 <span class="tui-help-desc">Esc</span>
               </div>
             </div>
           </div>
         </div>
-        <p class="tui-caption">Interactive preview. Click folders in the tree, select files, double-click to enter folders, or open F1 Help.</p>
+        <p class="tui-caption" data-i18n="tui.caption">Interactive preview. Click folders in the tree, select files, double-click to enter folders, or open F1 Help.</p>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="section-head">
-        <h2 class="section-title">Capabilities</h2>
-        <span class="section-note">Mouse and keyboard</span>
+        <h2 class="section-title" data-i18n="feat.title">Capabilities</h2>
+        <span class="section-note" data-i18n="feat.note">Mouse and keyboard</span>
       </div>
 
       <div class="grid-2">
         <div class="grid-cell">
-          <h3>Navigation</h3>
+          <h3 data-i18n="feat.nav_title">Navigation</h3>
           <ul class="plain-list">
-            <li>Two-pane layout: expandable folder tree and directory listing with size and modification date.</li>
-            <li>Full mouse support: click, double-click, wheel scroll, drag-box selection, and right-click context menus.</li>
-            <li>History navigation (<code>Alt+←</code>, <code>Alt+→</code>, <code>Alt+↑</code>, and mouse side buttons).</li>
-            <li>Editable address bar (<code>Ctrl+L</code>) with Tab completion and WSL Windows path support (<code>C:\dev</code>).</li>
-            <li>Sort by name, size (with folder size calculation), or date; type-ahead jump.</li>
-            <li>Recursive search (<code>Ctrl+F</code>) with filters: <code>*.go</code>, <code>ext:pdf,docx</code>, <code>type:folder|file</code>, <code>size:&gt;10MB</code>, <code>"exact phrase"</code>.</li>
+            <li data-i18n="feat.nav1">Two-pane layout: expandable folder tree and directory listing with size and modification date.</li>
+            <li data-i18n="feat.nav2">Full mouse support: click, double-click, wheel scroll, drag-box selection, and right-click context menus.</li>
+            <li data-i18n-html="feat.nav3">History navigation (<code>Alt+←</code>, <code>Alt+→</code>, <code>Alt+↑</code>, and mouse side buttons).</li>
+            <li data-i18n-html="feat.nav4">Editable address bar (<code>Ctrl+L</code>) with Tab completion and WSL Windows path support (<code>C:\dev</code>).</li>
+            <li data-i18n="feat.nav5">Sort by name, size (with folder size calculation), or date; type-ahead jump.</li>
+            <li data-i18n-html="feat.nav6">Recursive search (<code>Ctrl+F</code>) with filters: <code>*.go</code>, <code>ext:pdf,docx</code>, <code>type:folder|file</code>, <code>size:&gt;10MB</code>, <code>"exact phrase"</code>.</li>
           </ul>
         </div>
         <div class="grid-cell">
-          <h3>File operations</h3>
+          <h3 data-i18n="feat.ops_title">File operations</h3>
           <ul class="plain-list">
-            <li>Copy, cut, and paste with progress reporting, cancellation, and conflict handling (Replace, Skip, Keep both).</li>
-            <li>Move to freedesktop Trash with undo (<code>Ctrl+Z</code>), or permanent deletion with confirmation.</li>
-            <li>New file, new folder, rename, ZIP compression, and ZIP/TAR archive extraction.</li>
-            <li>Properties dialog (<code>Alt+Enter</code>) with recursive folder size and editable Unix permissions.</li>
-            <li>Opens files with the Windows default application on WSL, or with a terminal editor (<code>nano</code> by default).</li>
+            <li data-i18n="feat.ops1">Copy, cut, and paste with progress reporting, cancellation, and conflict handling (Replace, Skip, Keep both).</li>
+            <li data-i18n-html="feat.ops2">Move to freedesktop Trash with undo (<code>Ctrl+Z</code>), or permanent deletion with confirmation.</li>
+            <li data-i18n="feat.ops3">New file, new folder, rename, ZIP compression, and ZIP/TAR archive extraction.</li>
+            <li data-i18n-html="feat.ops4">Properties dialog (<code>Alt+Enter</code>) with recursive folder size and editable Unix permissions.</li>
+            <li data-i18n-html="feat.ops5">Opens files with the Windows default application on WSL, or with a terminal editor (<code>nano</code> by default).</li>
           </ul>
         </div>
       </div>
 
-      <h3 class="sub-heading">System integration (context menu)</h3>
+      <h3 class="sub-heading" data-i18n="sys.title">System integration (context menu)</h3>
       <div class="table-wrap no-top">
         <table>
           <thead>
             <tr>
-              <th>Action</th>
+              <th data-i18n="sys.col_action">Action</th>
               <th>WSL</th>
-              <th>Linux desktop</th>
-              <th>Linux console</th>
+              <th data-i18n="sys.col_desktop">Linux desktop</th>
+              <th data-i18n="sys.col_console">Linux console</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>Open terminal here</td>
-              <td>New Windows Terminal tab</td>
-              <td>Default terminal emulator</td>
-              <td>Shell in the same terminal</td>
+              <td data-i18n="sys.term">Open terminal here</td>
+              <td data-i18n="sys.term_wsl">New Windows Terminal tab</td>
+              <td data-i18n="sys.term_desktop">Default terminal emulator</td>
+              <td data-i18n="sys.term_console">Shell in the same terminal</td>
             </tr>
             <tr>
-              <td>Open in file manager</td>
+              <td data-i18n="sys.fm">Open in file manager</td>
               <td>Windows Explorer</td>
               <td><code>xdg-open</code></td>
               <td>—</td>
             </tr>
             <tr>
-              <td>Open in VS Code</td>
+              <td data-i18n="sys.code">Open in VS Code</td>
               <td>VS Code (Remote WSL)</td>
               <td><code>code</code></td>
               <td>—</td>
@@ -1025,58 +1071,58 @@
 
     <section class="section" id="shortcuts">
       <div class="section-head">
-        <h2 class="section-title">Shortcuts &amp; CLI</h2>
-        <span class="section-note">Press F1 inside navi for the full list</span>
+        <h2 class="section-title" data-i18n="short.title">Shortcuts &amp; CLI</h2>
+        <span class="section-note" data-i18n="short.note">Press F1 inside navi for the full list</span>
       </div>
 
       <div class="grid-2">
         <div class="grid-cell">
-          <h3>Common shortcuts</h3>
+          <h3 data-i18n="short.common">Common shortcuts</h3>
           <div class="table-wrap no-top">
             <table>
               <tbody>
-                <tr><td><kbd>Tab</kbd></td><td>Switch between folder tree and file list</td></tr>
-                <tr><td><kbd>Ctrl+L</kbd></td><td>Edit the address bar</td></tr>
-                <tr><td><kbd>Ctrl+F</kbd></td><td>Recursive search in current folder</td></tr>
-                <tr><td><kbd>Ctrl+C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td>Copy, cut, and paste</td></tr>
-                <tr><td><kbd>Ctrl+Z</kbd></td><td>Undo last file operation or Trash move</td></tr>
-                <tr><td><kbd>F2</kbd></td><td>Rename focused item</td></tr>
-                <tr><td><kbd>Delete</kbd> / <kbd>Shift+Delete</kbd></td><td>Move to Trash / delete permanently</td></tr>
-                <tr><td><kbd>Alt+Enter</kbd></td><td>Open item properties</td></tr>
-                <tr><td><kbd>.</kbd> / <kbd>~</kbd></td><td>Toggle hidden files / go to home folder</td></tr>
-                <tr><td><kbd>F1</kbd> / <kbd>Ctrl+Q</kbd></td><td>Toggle help / quit</td></tr>
+                <tr><td><kbd>Tab</kbd></td><td data-i18n="short.k_tab">Switch between folder tree and file list</td></tr>
+                <tr><td><kbd>Ctrl+L</kbd></td><td data-i18n="short.k_addr">Edit the address bar</td></tr>
+                <tr><td><kbd>Ctrl+F</kbd></td><td data-i18n="short.k_search">Recursive search in current folder</td></tr>
+                <tr><td><kbd>Ctrl+C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td data-i18n="short.k_clip">Copy, cut, and paste</td></tr>
+                <tr><td><kbd>Ctrl+Z</kbd></td><td data-i18n="short.k_undo">Undo last file operation or Trash move</td></tr>
+                <tr><td><kbd>F2</kbd></td><td data-i18n="short.k_rename">Rename focused item</td></tr>
+                <tr><td><kbd>Delete</kbd> / <kbd>Shift+Delete</kbd></td><td data-i18n="short.k_del">Move to Trash / delete permanently</td></tr>
+                <tr><td><kbd>Alt+Enter</kbd></td><td data-i18n="short.k_props">Open item properties</td></tr>
+                <tr><td><kbd>.</kbd> / <kbd>~</kbd></td><td data-i18n="short.k_hidden">Toggle hidden files / go to home folder</td></tr>
+                <tr><td><kbd>F1</kbd> / <kbd>Ctrl+Q</kbd></td><td data-i18n="short.k_quit">Toggle help / quit</td></tr>
               </tbody>
             </table>
           </div>
         </div>
         <div class="grid-cell">
-          <h3>Command-line usage</h3>
-          <pre class="code-block">navi             <span class="code-comment"># open the current directory</span>
+          <h3 data-i18n="cli.title">Command-line usage</h3>
+          <pre class="code-block" id="cli-block">navi             <span class="code-comment"># open the current directory</span>
 navi &lt;path&gt;      <span class="code-comment"># open a specific directory</span>
 navi --config    <span class="code-comment"># open the settings panel</span>
 navi --update    <span class="code-comment"># check for and install updates</span>
 navi --version   <span class="code-comment"># print version</span></pre>
 
-          <h3 class="sub-heading">Installer variables</h3>
+          <h3 class="sub-heading" data-i18n="vars.title">Installer variables</h3>
           <div class="table-wrap no-top">
             <table>
               <thead>
                 <tr>
-                  <th>Variable</th>
-                  <th>Default</th>
-                  <th>Purpose</th>
+                  <th data-i18n="vars.col_var">Variable</th>
+                  <th data-i18n="vars.col_def">Default</th>
+                  <th data-i18n="vars.col_purpose">Purpose</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td><code>NAVI_VERSION</code></td>
-                  <td><code>latest</code></td>
-                  <td>Release tag to install (e.g. <code>v0.3.0</code>)</td>
+                  <td><code data-i18n="vars.latest">latest</code></td>
+                  <td data-i18n-html="vars.ver_desc">Release tag to install (e.g. <code>v0.3.0</code>)</td>
                 </tr>
                 <tr>
                   <td><code>NAVI_INSTALL_DIR</code></td>
                   <td><code>~/.local/bin</code></td>
-                  <td>Destination directory</td>
+                  <td data-i18n="vars.dir_desc">Destination directory</td>
                 </tr>
               </tbody>
             </table>
@@ -1087,16 +1133,16 @@ navi --version   <span class="code-comment"># print version</span></pre>
 
     <section class="section" id="configuration">
       <div class="section-head">
-        <h2 class="section-title">Configuration &amp; Languages</h2>
+        <h2 class="section-title" data-i18n="cfg.title">Configuration &amp; Languages</h2>
         <span class="section-note">~/.config/navi/config.json</span>
       </div>
-      <p class="prose">
+      <p class="prose" data-i18n-html="cfg.p1">
         Run <code>navi --config</code> to edit settings interactively with live preview for language and accent color.
         The configuration file stores 17 options including accent hex color (default <code>#3582BD</code>),
         sidebar visibility and width, hidden files, default sort order, date format, binary or decimal size units,
         start folder behavior, terminal editor, and double-click timing.
       </p>
-      <p class="prose">
+      <p class="prose" data-i18n-html="cfg.p2">
         English and Portuguese (Brazil) are built in and follow the system locale automatically.
         Translations live in plain JSON files under <code>locales/</code>. See
         <a href="https://github.com/robertocjunior/navi/blob/main/docs/CONFIGURATION.md">Configuration reference</a> and
@@ -1106,46 +1152,283 @@ navi --version   <span class="code-comment"># print version</span></pre>
 
     <section class="section" id="security">
       <div class="section-head">
-        <h2 class="section-title">Verification &amp; Security</h2>
+        <h2 class="section-title" data-i18n="sec.title">Verification &amp; Security</h2>
         <span class="section-note">SHA-256 + Sigstore/SLSA</span>
       </div>
-      <p class="prose">
+      <p class="prose" data-i18n="sec.p1">
         Releases are built by GitHub Actions and ship with SHA-256 checksums and signed build provenance
         attestations. File operations avoid silent overwrites, never follow symlinks unexpectedly during recursive
         operations, and sanitize untrusted file names before rendering to the terminal.
       </p>
       <pre class="code-block">sha256sum -c --ignore-missing checksums.txt
 gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
-      <p class="prose" style="margin-top: 12px;">
+      <p class="prose" style="margin-top: 12px;" data-i18n-html="sec.p2">
         Read the threat model and vulnerability reporting process in
         <a href="https://github.com/robertocjunior/navi/blob/main/SECURITY.md">SECURITY.md</a>.
       </p>
     </section>
 
     <footer class="site-footer">
-      <div>navi · GNU Affero General Public License v3.0</div>
+      <div data-i18n="footer.license">navi · GNU Affero General Public License v3.0</div>
       <div class="footer-links">
         <a href="https://github.com/robertocjunior/navi">GitHub</a>
         <a href="https://github.com/robertocjunior/navi/releases">Releases</a>
         <a href="https://github.com/robertocjunior/navi/blob/main/CHANGELOG.md">Changelog</a>
-        <a href="https://github.com/robertocjunior/navi/blob/main/docs/ARCHITECTURE.md">Architecture</a>
-        <a href="https://github.com/robertocjunior/navi/blob/main/docs/RELEASING.md">Releasing</a>
+        <a href="https://github.com/robertocjunior/navi/blob/main/docs/ARCHITECTURE.md" data-i18n="footer.arch">Architecture</a>
+        <a href="https://github.com/robertocjunior/navi/blob/main/docs/RELEASING.md" data-i18n="footer.rel">Releasing</a>
       </div>
     </footer>
   </div>
 
   <script>
     (function () {
+      var i18n = {
+        "en": {
+          "page.title": "navi — Terminal file manager for Linux and WSL",
+          "nav.install": "Install",
+          "nav.features": "Features",
+          "nav.shortcuts": "Shortcuts",
+          "nav.configuration": "Configuration",
+          "nav.security": "Security",
+          "hero.title": "A terminal file manager that works the way you expect.",
+          "hero.subtitle": "Two-pane file manager for Linux and WSL with full mouse support, desktop shortcuts, and system integration. Compiled to a single static Go binary with no runtime dependencies.",
+          "install.copy": "Copy",
+          "install.copied": "Copied",
+          "install.meta1": "Linux x86_64 / arm64 (including WSL) · installs to <code>~/.local/bin</code> · verifies SHA-256 · no sudo",
+          "install.meta2": "Also available via <code>go install github.com/robertocjunior/navi@latest</code> or tarballs on <a href=\"https://github.com/robertocjunior/navi/releases\">GitHub Releases</a>.",
+          "tui.folders": "Folders",
+          "tui.col_name": "Name ▲",
+          "tui.col_size": "Size",
+          "tui.col_date": "Date modified",
+          "tui.search_prefix": "Search ",
+          "tui.status_hint": "Ctrl+C copy · Ctrl+X cut · Esc clear",
+          "tui.help_btn": "F1 Help",
+          "tui.help_title": "navi — Help",
+          "tui.close": "Close",
+          "tui.caption": "Interactive preview. Click folders in the tree, select files, double-click to enter folders, or open F1 Help.",
+          "tui.folder": "folder",
+          "tui.folders_plural": "folders",
+          "tui.file": "file",
+          "tui.files_plural": "files",
+          "tui.parent_folder": "parent folder",
+          "tui.modified": "modified",
+          "help.k1": "click in the tree",
+          "help.d1": "opens the folder on the right",
+          "help.d2": "renames the item",
+          "help.k3": "double-click",
+          "help.d3": "enters the folder / opens the file",
+          "help.d4": "moves to the Trash (Ctrl+Z undoes)",
+          "help.k5": "click and drag",
+          "help.d5": "selects several items",
+          "help.d6": "deletes permanently (asks first)",
+          "help.k7": "right-click",
+          "help.d7": "context menu (focused item or folder)",
+          "help.d8": "properties",
+          "help.d9": "edit the address bar",
+          "help.d10": "searches this folder and subfolders",
+          "help.d11": "back / forward",
+          "help.d12": "quits",
+          "feat.title": "Capabilities",
+          "feat.note": "Mouse and keyboard",
+          "feat.nav_title": "Navigation",
+          "feat.nav1": "Two-pane layout: expandable folder tree and directory listing with size and modification date.",
+          "feat.nav2": "Full mouse support: click, double-click, wheel scroll, drag-box selection, and right-click context menus.",
+          "feat.nav3": "History navigation (<code>Alt+←</code>, <code>Alt+→</code>, <code>Alt+↑</code>, and mouse side buttons).",
+          "feat.nav4": "Editable address bar (<code>Ctrl+L</code>) with Tab completion and WSL Windows path support (<code>C:\\dev</code>).",
+          "feat.nav5": "Sort by name, size (with folder size calculation), or date; type-ahead jump.",
+          "feat.nav6": "Recursive search (<code>Ctrl+F</code>) with filters: <code>*.go</code>, <code>ext:pdf,docx</code>, <code>type:folder|file</code>, <code>size:&gt;10MB</code>, <code>\"exact phrase\"</code>.",
+          "feat.ops_title": "File operations",
+          "feat.ops1": "Copy, cut, and paste with progress reporting, cancellation, and conflict handling (Replace, Skip, Keep both).",
+          "feat.ops2": "Move to freedesktop Trash with undo (<code>Ctrl+Z</code>), or permanent deletion with confirmation.",
+          "feat.ops3": "New file, new folder, rename, ZIP compression, and ZIP/TAR archive extraction.",
+          "feat.ops4": "Properties dialog (<code>Alt+Enter</code>) with recursive folder size and editable Unix permissions.",
+          "feat.ops5": "Opens files with the Windows default application on WSL, or with a terminal editor (<code>nano</code> by default).",
+          "sys.title": "System integration (context menu)",
+          "sys.col_action": "Action",
+          "sys.col_desktop": "Linux desktop",
+          "sys.col_console": "Linux console",
+          "sys.term": "Open terminal here",
+          "sys.term_wsl": "New Windows Terminal tab",
+          "sys.term_desktop": "Default terminal emulator",
+          "sys.term_console": "Shell in the same terminal",
+          "sys.fm": "Open in file manager",
+          "sys.code": "Open in VS Code",
+          "short.title": "Shortcuts & CLI",
+          "short.note": "Press F1 inside navi for the full list",
+          "short.common": "Common shortcuts",
+          "short.k_tab": "Switch between folder tree and file list",
+          "short.k_addr": "Edit the address bar",
+          "short.k_search": "Recursive search in current folder",
+          "short.k_clip": "Copy, cut, and paste",
+          "short.k_undo": "Undo last file operation or Trash move",
+          "short.k_rename": "Rename focused item",
+          "short.k_del": "Move to Trash / delete permanently",
+          "short.k_props": "Open item properties",
+          "short.k_hidden": "Toggle hidden files / go to home folder",
+          "short.k_quit": "Toggle help / quit",
+          "cli.title": "Command-line usage",
+          "cli.block": "navi             <span class=\"code-comment\"># open the current directory</span>\nnavi &lt;path&gt;      <span class=\"code-comment\"># open a specific directory</span>\nnavi --config    <span class=\"code-comment\"># open the settings panel</span>\nnavi --update    <span class=\"code-comment\"># check for and install updates</span>\nnavi --version   <span class=\"code-comment\"># print version</span>",
+          "vars.title": "Installer variables",
+          "vars.col_var": "Variable",
+          "vars.col_def": "Default",
+          "vars.col_purpose": "Purpose",
+          "vars.latest": "latest",
+          "vars.ver_desc": "Release tag to install (e.g. <code>v0.3.0</code>)",
+          "vars.dir_desc": "Destination directory",
+          "cfg.title": "Configuration & Languages",
+          "cfg.p1": "Run <code>navi --config</code> to edit settings interactively with live preview for language and accent color. The configuration file stores 17 options including accent hex color (default <code>#3582BD</code>), sidebar visibility and width, hidden files, default sort order, date format, binary or decimal size units, start folder behavior, terminal editor, and double-click timing.",
+          "cfg.p2": "English and Portuguese (Brazil) are built in and follow the system locale automatically. Translations live in plain JSON files under <code>locales/</code>. See <a href=\"https://github.com/robertocjunior/navi/blob/main/docs/CONFIGURATION.md\">Configuration reference</a> and <a href=\"https://github.com/robertocjunior/navi/blob/main/locales/README.md\">Translations guide</a>.",
+          "sec.title": "Verification & Security",
+          "sec.p1": "Releases are built by GitHub Actions and ship with SHA-256 checksums and signed build provenance attestations. File operations avoid silent overwrites, never follow symlinks unexpectedly during recursive operations, and sanitize untrusted file names before rendering to the terminal.",
+          "sec.p2": "Read the threat model and vulnerability reporting process in <a href=\"https://github.com/robertocjunior/navi/blob/main/SECURITY.md\">SECURITY.md</a>.",
+          "footer.license": "navi · GNU Affero General Public License v3.0",
+          "footer.arch": "Architecture",
+          "footer.rel": "Releasing"
+        },
+        "pt-BR": {
+          "page.title": "navi — Explorador de arquivos no terminal para Linux e WSL",
+          "nav.install": "Instalação",
+          "nav.features": "Recursos",
+          "nav.shortcuts": "Atalhos",
+          "nav.configuration": "Configuração",
+          "nav.security": "Segurança",
+          "hero.title": "Um explorador de arquivos no terminal que funciona como você espera.",
+          "hero.subtitle": "Gerenciador de arquivos em dois painéis para Linux e WSL com suporte completo a mouse, atalhos de desktop e integração com o sistema. Binário único em Go, sem dependências de execução.",
+          "install.copy": "Copiar",
+          "install.copied": "Copiado",
+          "install.meta1": "Linux x86_64 / arm64 (incluindo WSL) · instala em <code>~/.local/bin</code> · verifica SHA-256 · sem sudo",
+          "install.meta2": "Também disponível via <code>go install github.com/robertocjunior/navi@latest</code> ou pacotes em <a href=\"https://github.com/robertocjunior/navi/releases\">GitHub Releases</a>.",
+          "tui.folders": "Pastas",
+          "tui.col_name": "Nome ▲",
+          "tui.col_size": "Tamanho",
+          "tui.col_date": "Data de modificação",
+          "tui.search_prefix": "Pesquisar em ",
+          "tui.status_hint": "Ctrl+C copiar · Ctrl+X recortar · Esc limpar",
+          "tui.help_btn": "F1 Ajuda",
+          "tui.help_title": "navi — Ajuda",
+          "tui.close": "Fechar",
+          "tui.caption": "Pré-visualização interativa. Clique nas pastas da árvore, selecione arquivos, dê dois cliques para entrar ou abra F1 Ajuda.",
+          "tui.folder": "pasta",
+          "tui.folders_plural": "pastas",
+          "tui.file": "arquivo",
+          "tui.files_plural": "arquivos",
+          "tui.parent_folder": "pasta superior",
+          "tui.modified": "modificado",
+          "help.k1": "clique na árvore",
+          "help.d1": "abre a pasta à direita",
+          "help.d2": "renomeia o item",
+          "help.k3": "duplo clique",
+          "help.d3": "entra na pasta / abre o arquivo",
+          "help.d4": "move para a Lixeira (Ctrl+Z desfaz)",
+          "help.k5": "clicar e arrastar",
+          "help.d5": "seleciona vários itens",
+          "help.d6": "exclui definitivamente (pergunta antes)",
+          "help.k7": "botão direito",
+          "help.d7": "menu de contexto (item em foco ou pasta)",
+          "help.d8": "propriedades",
+          "help.d9": "edita a barra de endereço",
+          "help.d10": "pesquisa nesta pasta e subpastas",
+          "help.d11": "voltar / avançar",
+          "help.d12": "sai",
+          "feat.title": "Recursos",
+          "feat.note": "Mouse e teclado",
+          "feat.nav_title": "Navegação",
+          "feat.nav1": "Layout em dois painéis: árvore de pastas expansível e lista de arquivos com tamanho e data de modificação.",
+          "feat.nav2": "Suporte completo a mouse: clique, duplo clique, rolagem, seleção por arrasto e menu de contexto com botão direito.",
+          "feat.nav3": "Histórico de navegação (<code>Alt+←</code>, <code>Alt+→</code>, <code>Alt+↑</code> e botões laterais do mouse).",
+          "feat.nav4": "Barra de endereço editável (<code>Ctrl+L</code>) com autocompletar no Tab e suporte a caminhos do Windows no WSL (<code>C:\\dev</code>).",
+          "feat.nav5": "Ordenação por nome, tamanho (com cálculo do tamanho de pastas) ou data; salto rápido ao digitar.",
+          "feat.nav6": "Pesquisa recursiva (<code>Ctrl+F</code>) com filtros: <code>*.go</code>, <code>ext:pdf,docx</code>, <code>type:folder|file</code>, <code>size:&gt;10MB</code>, <code>\"frase exata\"</code>.",
+          "feat.ops_title": "Operações com arquivos",
+          "feat.ops1": "Copiar, recortar e colar com progresso, cancelamento e resolução de conflitos (Substituir, Ignorar, Manter ambos).",
+          "feat.ops2": "Mover para a Lixeira (especificação freedesktop) com desfazer (<code>Ctrl+Z</code>), ou exclusão definitiva com confirmação.",
+          "feat.ops3": "Novo arquivo, nova pasta, renomear, compactação em ZIP e extração de arquivos ZIP/TAR.",
+          "feat.ops4": "Janela de propriedades (<code>Alt+Enter</code>) com tamanho recursivo de pastas e edição de permissões Unix.",
+          "feat.ops5": "Abre arquivos no aplicativo padrão do Windows no WSL, ou em um editor de terminal (<code>nano</code> por padrão).",
+          "sys.title": "Integração com o sistema (menu de contexto)",
+          "sys.col_action": "Ação",
+          "sys.col_desktop": "Linux desktop",
+          "sys.col_console": "Linux console",
+          "sys.term": "Abrir terminal aqui",
+          "sys.term_wsl": "Nova aba do Windows Terminal",
+          "sys.term_desktop": "Emulador de terminal padrão",
+          "sys.term_console": "Shell no mesmo terminal",
+          "sys.fm": "Abrir no gerenciador de arquivos",
+          "sys.code": "Abrir no VS Code",
+          "short.title": "Atalhos e linha de comando",
+          "short.note": "Pressione F1 dentro do navi para ver a lista completa",
+          "short.common": "Atalhos principais",
+          "short.k_tab": "Alternar entre árvore de pastas e lista de arquivos",
+          "short.k_addr": "Editar a barra de endereço",
+          "short.k_search": "Pesquisa recursiva na pasta atual",
+          "short.k_clip": "Copiar, recortar e colar",
+          "short.k_undo": "Desfazer última operação ou envio à Lixeira",
+          "short.k_rename": "Renomear item selecionado",
+          "short.k_del": "Mover para Lixeira / excluir definitivamente",
+          "short.k_props": "Abrir propriedades do item",
+          "short.k_hidden": "Mostrar ou ocultar arquivos ocultos / ir para pasta pessoal",
+          "short.k_quit": "Abrir ajuda / sair",
+          "cli.title": "Uso na linha de comando",
+          "cli.block": "navi             <span class=\"code-comment\"># abre a pasta atual</span>\nnavi &lt;caminho&gt;   <span class=\"code-comment\"># abre uma pasta específica</span>\nnavi --config    <span class=\"code-comment\"># abre o painel de configurações</span>\nnavi --update    <span class=\"code-comment\"># verifica e instala atualizações</span>\nnavi --version   <span class=\"code-comment\"># exibe a versão</span>",
+          "vars.title": "Variáveis do instalador",
+          "vars.col_var": "Variável",
+          "vars.col_def": "Padrão",
+          "vars.col_purpose": "Finalidade",
+          "vars.latest": "latest",
+          "vars.ver_desc": "Tag de release a instalar (ex.: <code>v0.3.0</code>)",
+          "vars.dir_desc": "Pasta de destino",
+          "cfg.title": "Configuração e idiomas",
+          "cfg.p1": "Execute <code>navi --config</code> para ajustar opções interativamente com pré-visualização ao vivo de idioma e cor. O arquivo guarda 17 configurações, incluindo cor de destaque (padrão <code>#3582BD</code>), exibição e largura da árvore lateral, arquivos ocultos, ordenação padrão, formato de data, unidades binárias ou decimais, pasta inicial, editor e intervalo de duplo clique.",
+          "cfg.p2": "Inglês e português (Brasil) já vêm integrados e seguem o idioma do sistema automaticamente. As traduções ficam em arquivos JSON simples dentro de <code>locales/</code>. Veja a <a href=\"https://github.com/robertocjunior/navi/blob/main/docs/CONFIGURATION.md\">referência de configuração</a> e o <a href=\"https://github.com/robertocjunior/navi/blob/main/locales/README.md\">guia de traduções</a>.",
+          "sec.title": "Verificação e segurança",
+          "sec.p1": "As releases são compiladas pelo GitHub Actions e publicadas com checksums SHA-256 e atestação de proveniência assinada. Operações de arquivo evitam sobrescritas silenciosas, não seguem links simbólicos indevidamente em operações recursivas e sanitizam nomes de arquivos antes da exibição no terminal.",
+          "sec.p2": "Consulte o modelo de ameaças e o processo de reporte de vulnerabilidades em <a href=\"https://github.com/robertocjunior/navi/blob/main/SECURITY.md\">SECURITY.md</a>.",
+          "footer.license": "navi · GNU Affero General Public License v3.0",
+          "footer.arch": "Arquitetura",
+          "footer.rel": "Releases"
+        }
+      };
+
+      function getCookie(name) {
+        var prefix = name + "=";
+        var parts = document.cookie.split(";");
+        for (var i = 0; i < parts.length; i++) {
+          var c = parts[i].trim();
+          if (c.indexOf(prefix) === 0) {
+            return decodeURIComponent(c.slice(prefix.length));
+          }
+        }
+        return "";
+      }
+
+      function setCookie(name, val) {
+        document.cookie = name + "=" + encodeURIComponent(val) + "; path=/; max-age=31536000; SameSite=Lax";
+      }
+
+      var initialLang = getCookie("navi_lang");
+      if (initialLang !== "en" && initialLang !== "pt-BR") {
+        var navLang = (navigator.language || "").toLowerCase();
+        initialLang = navLang.indexOf("pt") === 0 ? "pt-BR" : "en";
+      }
+      var curLang = initialLang;
+
+      function tr(key) {
+        var dict = i18n[curLang] || i18n.en;
+        return dict[key] || i18n.en[key] || key;
+      }
+
       // Copy install command
       var copyBtn = document.getElementById("copy-btn");
       var installText = "curl -fsSL https://raw.githubusercontent.com/robertocjunior/navi/main/install.sh | sh";
+      var copyTimer = null;
       if (copyBtn) {
         copyBtn.addEventListener("click", function () {
           var done = function () {
-            copyBtn.textContent = "Copied";
+            if (copyTimer) clearTimeout(copyTimer);
+            copyBtn.textContent = tr("install.copied");
             copyBtn.classList.add("copied");
-            setTimeout(function () {
-              copyBtn.textContent = "Copy";
+            copyTimer = setTimeout(function () {
+              copyBtn.textContent = tr("install.copy");
               copyBtn.classList.remove("copied");
             }, 1500);
           };
@@ -1174,7 +1457,8 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
             { label: "roberto", path: "/home/roberto" },
             { label: "projects", path: "/home/roberto/projects" }
           ],
-          counts: "2 folders, 3 files",
+          folderCount: 2,
+          fileCount: 3,
           entries: [
             { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
             { name: "docs/", dir: true, target: "/home/roberto/projects/docs", size: "", date: "2026-12-01 09:43", perm: "drwxr-xr-x" },
@@ -1194,7 +1478,8 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
             { label: "projects", path: "/home/roberto/projects" },
             { label: "docs", path: "/home/roberto/projects/docs" }
           ],
-          counts: "0 folders, 3 files",
+          folderCount: 0,
+          fileCount: 3,
           entries: [
             { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
             { name: "ARCHITECTURE.md", dir: false, size: "3.5 KB", date: "2026-12-01 14:01", perm: "-rw-r--r--" },
@@ -1212,7 +1497,8 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
             { label: "projects", path: "/home/roberto/projects" },
             { label: "src", path: "/home/roberto/projects/src" }
           ],
-          counts: "0 folders, 3 files",
+          folderCount: 0,
+          fileCount: 3,
           entries: [
             { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
             { name: "app.go", dir: false, size: "1.9 KB", date: "2026-12-01 14:45", perm: "-rw-r--r--" },
@@ -1228,7 +1514,8 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
             { label: "home", path: "/home/roberto/projects" },
             { label: "roberto", path: "/home/roberto" }
           ],
-          counts: "1 folder, 0 files",
+          folderCount: 1,
+          fileCount: 0,
           entries: [
             { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
             { name: "projects/", dir: true, target: "/home/roberto/projects", size: "", date: "2026-12-01 10:45", perm: "drwxr-xr-x" }
@@ -1267,6 +1554,13 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
       var helpBackdrop = document.getElementById("tui-help-backdrop");
       var helpBox = document.getElementById("tui-help-box");
       var helpClose = document.getElementById("tui-help-close");
+      var cliBlock = document.getElementById("cli-block");
+      var btnEn = document.getElementById("lang-en");
+      var btnPt = document.getElementById("lang-pt");
+
+      function formatCount(n, singleKey, pluralKey) {
+        return n + " " + tr(n === 1 ? singleKey : pluralKey);
+      }
 
       function navigate(path, pushHistory) {
         if (!dirs[path]) return;
@@ -1287,14 +1581,14 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
         strong.textContent = entry.name;
         detailsEl.appendChild(strong);
         if (entry.parent) {
-          detailsEl.appendChild(document.createTextNode(" · parent folder: " + dirs[state.cwd].parent));
+          detailsEl.appendChild(document.createTextNode(" · " + tr("tui.parent_folder") + ": " + dirs[state.cwd].parent));
           return;
         }
         if (entry.dir) {
-          detailsEl.appendChild(document.createTextNode(" · folder · " + entry.perm + " · modified " + entry.date));
+          detailsEl.appendChild(document.createTextNode(" · " + tr("tui.folder") + " · " + entry.perm + " · " + tr("tui.modified") + " " + entry.date));
           return;
         }
-        detailsEl.appendChild(document.createTextNode(" · " + entry.size + " · " + entry.perm + " · modified " + entry.date));
+        detailsEl.appendChild(document.createTextNode(" · " + entry.size + " · " + entry.perm + " · " + tr("tui.modified") + " " + entry.date));
       }
 
       function render() {
@@ -1302,8 +1596,8 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
         backBtn.disabled = state.histIdx <= 0;
         fwdBtn.disabled = state.histIdx >= state.history.length - 1;
         upBtn.disabled = dir.parent === state.cwd;
-        searchEl.textContent = "Search " + dir.name;
-        countsEl.textContent = dir.counts;
+        searchEl.textContent = tr("tui.search_prefix") + dir.name;
+        countsEl.textContent = formatCount(dir.folderCount, "tui.folder", "tui.folders_plural") + ", " + formatCount(dir.fileCount, "tui.file", "tui.files_plural");
 
         crumbsEl.textContent = "";
         dir.crumbs.forEach(function (c, i) {
@@ -1376,6 +1670,38 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
         helpBackdrop.classList.toggle("open", state.helpOpen);
       }
 
+      function applyLanguage(lang, persist) {
+        curLang = lang === "pt-BR" ? "pt-BR" : "en";
+        if (persist) {
+          setCookie("navi_lang", curLang);
+        }
+        document.documentElement.lang = curLang;
+        document.title = tr("page.title");
+        btnEn.classList.toggle("active", curLang === "en");
+        btnPt.classList.toggle("active", curLang === "pt-BR");
+
+        var textEls = document.querySelectorAll("[data-i18n]");
+        for (var i = 0; i < textEls.length; i++) {
+          var el = textEls[i];
+          el.textContent = tr(el.getAttribute("data-i18n"));
+        }
+        var htmlEls = document.querySelectorAll("[data-i18n-html]");
+        for (var j = 0; j < htmlEls.length; j++) {
+          var hel = htmlEls[j];
+          hel.innerHTML = tr(hel.getAttribute("data-i18n-html"));
+        }
+        if (cliBlock) {
+          cliBlock.innerHTML = tr("cli.block");
+        }
+        if (copyBtn && copyBtn.classList.contains("copied")) {
+          copyBtn.textContent = tr("install.copied");
+        }
+        render();
+      }
+
+      btnEn.addEventListener("click", function () { applyLanguage("en", true); });
+      btnPt.addEventListener("click", function () { applyLanguage("pt-BR", true); });
+
       backBtn.addEventListener("click", function () {
         if (state.histIdx > 0) {
           state.histIdx--;
@@ -1446,7 +1772,7 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
         }
       });
 
-      render();
+      applyLanguage(curLang, false);
     })();
   </script>
 </body>
