@@ -17,8 +17,11 @@ import (
 	"github.com/robertocjunior/navi/locales"
 )
 
-// version is set by the release build (-ldflags "-X main.version=v1.2.3").
-var version = "dev"
+// version and codename are set by the release build (-ldflags).
+var (
+	version  = "dev"
+	codename = ""
+)
 
 func main() { os.Exit(run()) }
 
@@ -63,7 +66,11 @@ func run() int {
 		return 0
 	}
 	if opts.Version {
-		fmt.Println("navi", version)
+		if codename != "" {
+			fmt.Printf("navi %s (%s)\n", version, codename)
+		} else {
+			fmt.Println("navi", version)
+		}
 		return 0
 	}
 

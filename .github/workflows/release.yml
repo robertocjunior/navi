@@ -16,6 +16,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release metadata
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          codename="$(git tag -l --format='%(contents)' "$TAG" | sed -n 's/^Codename:[[:space:]]*//p' | head -n1 | tr -d '\r')"
+          if [ -n "$codename" ]; then
+            title="navi ${TAG} (${codename})"
+          else
+            title="navi ${TAG}"
+          fi
+          echo "CODENAME=${codename}" >> "$GITHUB_ENV"
+          echo "RELEASE_TITLE=${title}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-go@v5
         with:
@@ -33,7 +48,7 @@ jobs:
             out="build/navi_linux_${arch}"
             mkdir -p "$out"
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
-              go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "$out/navi" .
+              go build -trimpath -ldflags "-s -w -X 'main.version=${VERSION}' -X 'main.codename=${CODENAME}'" -o "$out/navi" .
             cp README.md LICENSE "$out/"
             tar -C "$out" -czf "dist/navi_linux_${arch}.tar.gz" navi README.md LICENSE
           done
@@ -69,4 +84,4 @@ jobs:
             echo "gh attestation verify navi_linux_amd64.tar.gz -R ${REPO}"
             echo '```'
           } > notes.md
-          gh release create "$TAG" dist/* --title "navi $TAG" --notes-file notes.md --generate-notes
+          gh release create "$TAG" dist/* --title "${RELEASE_TITLE}" --notes-file notes.md --generate-notes

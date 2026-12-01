@@ -23,7 +23,7 @@ The project follows [Semantic Versioning](https://semver.org/):
 
 Tags must use the `vX.Y.Z` format. Any tag matching `v*` (including pre-releases such as `v0.2.0-rc.1`) triggers [release.yml](../.github/workflows/release.yml) and will be published as a normal release unless the workflow is updated to mark pre-releases.
 
-The release version is injected at build time via `-ldflags "-s -w -X main.version=${VERSION}"` into `main.go` (`var version = "dev"`). Local builds without ldflags report `navi dev` on `navi --version`.
+The release version and optional codename are injected at build time via `-ldflags` into `main.go` (`version = "dev"`, `codename = ""`). Local builds without ldflags report `navi dev` on `navi --version`. Adding a `Codename: <Name>` line to the annotated tag sets `main.codename` (so `navi --version` prints `navi vX.Y.Z (<Name>)`) and appends `(<Name>)` to the GitHub Release title.
 
 ## 3. Release checklist
 
@@ -41,9 +41,9 @@ The release version is injected at build time via `-ldflags "-s -w -X main.versi
    git push origin main
    ```
 4. Wait for the **CI** workflow on `main` to pass (GitHub Actions tab or `gh run list --workflow CI`).
-5. Create an annotated tag and push it:
+5. Create an annotated tag (with an optional `Codename:` line) and push it:
    ```sh
-   git tag -a vX.Y.Z -m "navi vX.Y.Z"
+   git tag -a vX.Y.Z -m "navi vX.Y.Z" -m "Codename: <Name>"
    git push origin vX.Y.Z
    ```
 6. Monitor the **Release** workflow (`gh run watch` or the Actions tab). Typical duration is 1–2 minutes.
