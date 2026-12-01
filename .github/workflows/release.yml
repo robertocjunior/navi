@@ -26,6 +26,11 @@ jobs:
         run: |
           git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
           codename="$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}" | sed -n 's/^Codename:[[:space:]]*//p' | head -n1 | tr -d '\r')"
+          if [ -z "$codename" ] && [ -f docs/ROADMAP.md ]; then
+            major="${TAG#v}"
+            major="${major%%.*}"
+            codename="$(awk -F'|' -v s="\`${major}.x\`" '{gsub(/^[[:space:]]+|[[:space:]]+$/,"",$2); gsub(/^[[:space:]]+|[[:space:]]+$/,"",$3); if ($2 == s) { gsub(/`/,"",$3); print $3; exit }}' docs/ROADMAP.md)"
+          fi
           if [ -n "$codename" ]; then
             title="navi ${TAG} (${codename})"
           else

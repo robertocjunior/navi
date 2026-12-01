@@ -23,7 +23,7 @@ The project follows [Semantic Versioning](https://semver.org/):
 
 Tags must use the `vX.Y.Z` format. Any tag matching `v*` (including pre-releases such as `v0.2.0-rc.1`) triggers [release.yml](../.github/workflows/release.yml) and will be published as a normal release unless the workflow is updated to mark pre-releases.
 
-The release version and optional codename are injected at build time via `-ldflags` into `main.go` (`version = "dev"`, `codename = ""`). Local builds without ldflags report `navi dev` on `navi --version`. Adding a `Codename: <Name>` line to the annotated tag sets `main.codename` (so `navi --version` prints `navi vX.Y.Z (<Name>)`) and appends `(<Name>)` to the GitHub Release title.
+The release version and optional codename are injected at build time via `-ldflags` into `main.go` (`version = "dev"`, `codename = ""`). Local builds without ldflags report `navi dev` on `navi --version`. `release.yml` resolves the codename from an explicit `Codename: <Name>` line in the annotated tag first and otherwise falls back automatically to the major series table in [ROADMAP.md](ROADMAP.md) (so `navi --version` prints `navi vX.Y.Z (<Name>)` and the GitHub Release title includes `(<Name>)`).
 
 ## 3. Release checklist
 

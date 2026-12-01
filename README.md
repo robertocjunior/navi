@@ -112,8 +112,8 @@ go test ./...
 go build -o navi .
 ```
 
-Requires Go 1.24 or later. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-[CONTRIBUTING.md](CONTRIBUTING.md).
+Requires Go 1.24 or later. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/ROADMAP.md](docs/ROADMAP.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
