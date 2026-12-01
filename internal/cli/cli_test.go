@@ -18,6 +18,7 @@ func TestParse(t *testing.T) {
 		{[]string{"--version"}, Options{Version: true}, false},
 		{[]string{"-v"}, Options{Version: true}, false},
 		{[]string{"--config"}, Options{Config: true}, false},
+		{[]string{"--update"}, Options{Update: true}, false},
 		{[]string{"--help", "/x"}, Options{Help: true, Dir: "/x"}, false},
 		{[]string{"--", "-dashed-folder"}, Options{Dir: "-dashed-folder"}, false},
 		{[]string{"--", "--config"}, Options{Dir: "--config"}, false},
@@ -48,7 +49,7 @@ func TestUsageErrorMessage(t *testing.T) {
 
 func TestUsageDocumentsOptionsAndConfigPath(t *testing.T) {
 	u := Usage("/home/u/.config/navi/config.json")
-	for _, want := range []string{"--config", "--version", "--help", "/home/u/.config/navi/config.json"} {
+	for _, want := range []string{"--config", "--update", "--version", "--help", "/home/u/.config/navi/config.json"} {
 		if !strings.Contains(u, want) {
 			t.Errorf("usage is missing %q:\n%s", want, u)
 		}

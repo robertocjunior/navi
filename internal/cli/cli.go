@@ -14,6 +14,7 @@ type Options struct {
 	Help    bool
 	Version bool
 	Config  bool // open the settings panel instead of the explorer
+	Update  bool // check for and install updates interactively
 }
 
 // Usage returns the --help text; configPath is the settings file location.
@@ -49,6 +50,9 @@ func Parse(args []string) (Options, error) {
 			continue
 		case a == "--config":
 			o.Config = true
+			continue
+		case a == "--update":
+			o.Update = true
 			continue
 		case strings.HasPrefix(a, "-") && a != "-":
 			return o, usageError{i18n.T("cli.unknown_option", "option", a)}

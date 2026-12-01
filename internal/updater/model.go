@@ -1,0 +1,295 @@
+package updater
+
+import (
+	"context"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	zone "github.com/lrstanley/bubblezone"
+)
+
+type uiState int
+
+const (
+	stateChecking uiState = iota
+	stateUpToDate
+	stateAvailable
+	stateInstalling
+	stateDone
+	stateError
+)
+
+type spinTickMsg struct{}
+type checkDoneMsg struct {
+	rel Release
+	err error
+}
+type stageMsg Stage
+type installDoneMsg struct {
+	path string
+	err  error
+}
+
+// Model is the Bubble Tea model for the interactive updater popup.
+type Model struct {
+	currentVer  string
+	currentCode string
+	svc         Service
+	prefix      string
+
+	width  int
+	height int
+
+	state          uiState
+	release        Release
+	stage          Stage
+	installedPath  string
+	err            error
+	errDuringCheck bool
+
+	focusYes   bool
+	focusRetry bool
+	spinIdx    int
+
+	ctx     context.Context
+	cancel  context.CancelFunc
+	stageCh chan Stage
+	doneCh  chan installDoneMsg
+}
+
+// New creates an updater Model that checks for updates on Init.
+func New(currentVer, currentCode string, svc Service) Model {
+	ctx, cancel := context.WithCancel(context.Background())
+	return Model{
+		currentVer:  currentVer,
+		currentCode: currentCode,
+		svc:         svc,
+		prefix:      zone.NewPrefix(),
+		state:       stateChecking,
+		focusYes:    true,
+		focusRetry:  true,
+		ctx:         ctx,
+		cancel:      cancel,
+	}
+}
+
+func (m Model) yesID() string    { return m.prefix + "yes" }
+func (m Model) noID() string     { return m.prefix + "no" }
+func (m Model) closeID() string  { return m.prefix + "close" }
+func (m Model) cancelID() string { return m.prefix + "cancel" }
+func (m Model) retryID() string  { return m.prefix + "retry" }
+
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(m.checkCmd(), spinTickCmd())
+}
+
+func spinTickCmd() tea.Cmd {
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return spinTickMsg{} })
+}
+
+func (m Model) checkCmd() tea.Cmd {
+	ctx, svc := m.ctx, m.svc
+	return func() tea.Msg {
+		rel, err := svc.CheckLatest(ctx)
+		return checkDoneMsg{rel: rel, err: err}
+	}
+}
+
+func waitInstallCmd(stageCh <-chan Stage, doneCh <-chan installDoneMsg) tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case st := <-stageCh:
+			return stageMsg(st)
+		case res := <-doneCh:
+			return res
+		}
+	}
+}
+
+func (m Model) startInstall() (Model, tea.Cmd) {
+	m.state = stateInstalling
+	m.stage = StageDownloading
+	m.stageCh = make(chan Stage, 8)
+	m.doneCh = make(chan installDoneMsg, 1)
+
+	ctx, svc, rel := m.ctx, m.svc, m.release
+	stageCh, doneCh := m.stageCh, m.doneCh
+	go func() {
+		path, err := svc.DownloadAndInstall(ctx, rel, func(st Stage) {
+			select {
+			case stageCh <- st:
+			default:
+			}
+		})
+		doneCh <- installDoneMsg{path: path, err: err}
+	}()
+	return m, waitInstallCmd(m.stageCh, m.doneCh)
+}
+
+func (m Model) restartCheck() (Model, tea.Cmd) {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.state = stateChecking
+	m.err = nil
+	m.errDuringCheck = false
+	m.spinIdx = 0
+	return m, m.checkCmd()
+}
+
+func (m Model) quit() (Model, tea.Cmd) {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	return m, tea.Quit
+}
+
+// Update implements tea.Model.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		return m, nil
+
+	case spinTickMsg:
+		if m.state == stateChecking || m.state == stateInstalling {
+			m.spinIdx = (m.spinIdx + 1) % 4
+			return m, spinTickCmd()
+		}
+		return m, nil
+
+	case checkDoneMsg:
+		if m.state != stateChecking {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.state = stateError
+			m.err = msg.err
+			m.errDuringCheck = true
+			m.focusRetry = true
+			return m, nil
+		}
+		m.release = msg.rel
+		if IsNewer(m.currentVer, msg.rel.TagName) {
+			m.state = stateAvailable
+			m.focusYes = true
+		} else {
+			m.state = stateUpToDate
+		}
+		return m, nil
+
+	case stageMsg:
+		if m.state == stateInstalling {
+			m.stage = Stage(msg)
+			return m, waitInstallCmd(m.stageCh, m.doneCh)
+		}
+		return m, nil
+
+	case installDoneMsg:
+		if m.state != stateInstalling {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.state = stateError
+			m.err = msg.err
+			m.errDuringCheck = false
+			return m, nil
+		}
+		m.state = stateDone
+		m.installedPath = msg.path
+		return m, nil
+
+	case tea.KeyMsg:
+		return m.handleKey(msg)
+
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+	}
+	return m, nil
+}
+
+func (m Model) handleKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "ctrl+c", "ctrl+q", "esc":
+		return m.quit()
+	}
+
+	switch m.state {
+	case stateAvailable:
+		switch k.String() {
+		case "left", "right", "tab", "shift+tab", "h", "l":
+			m.focusYes = !m.focusYes
+		case "enter", " ":
+			if m.focusYes {
+				return m.startInstall()
+			}
+			return m.quit()
+		case "y", "Y", "s", "S":
+			return m.startInstall()
+		case "n", "N":
+			return m.quit()
+		}
+
+	case stateUpToDate, stateDone:
+		switch k.String() {
+		case "enter", " ", "q", "Q":
+			return m.quit()
+		}
+
+	case stateError:
+		if m.errDuringCheck {
+			switch k.String() {
+			case "left", "right", "tab", "shift+tab", "h", "l":
+				m.focusRetry = !m.focusRetry
+			case "enter", " ":
+				if m.focusRetry {
+					return m.restartCheck()
+				}
+				return m.quit()
+			case "r", "R":
+				return m.restartCheck()
+			case "q", "Q":
+				return m.quit()
+			}
+		} else {
+			switch k.String() {
+			case "enter", " ", "q", "Q":
+				return m.quit()
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m Model) handleMouse(e tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if e.Button != tea.MouseButtonLeft || e.Action != tea.MouseActionRelease {
+		return m, nil
+	}
+	switch m.state {
+	case stateChecking, stateInstalling:
+		if zone.Get(m.cancelID()).InBounds(e) {
+			return m.quit()
+		}
+	case stateAvailable:
+		if zone.Get(m.yesID()).InBounds(e) {
+			return m.startInstall()
+		}
+		if zone.Get(m.noID()).InBounds(e) {
+			return m.quit()
+		}
+	case stateUpToDate, stateDone:
+		if zone.Get(m.closeID()).InBounds(e) {
+			return m.quit()
+		}
+	case stateError:
+		if m.errDuringCheck && zone.Get(m.retryID()).InBounds(e) {
+			return m.restartCheck()
+		}
+		if zone.Get(m.closeID()).InBounds(e) {
+			return m.quit()
+		}
+	}
+	return m, nil
+}

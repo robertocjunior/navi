@@ -89,7 +89,7 @@ Optional environment variables supported by [install.sh](../install.sh):
 
 The script downloads the tarball and `checksums.txt`, verifies the SHA-256 digest, extracts `navi`, and swaps it into `NAVI_INSTALL_DIR` atomically via `mv` (replacing any existing symlink rather than following it). It does not use `sudo` and does not edit shell startup files; if `NAVI_INSTALL_DIR` is not in `PATH`, it prints the `export PATH=...` line to add.
 
-- **Upgrade**: rerun the installer command.
+- **Upgrade**: run `navi --update` or rerun the installer command.
 - **Uninstall**: remove the binary (`rm -f ~/.local/bin/navi`) and optionally remove the configuration directory (`rm -rf ~/.config/navi` or `$XDG_CONFIG_HOME/navi`).
 
 Note: `raw.githubusercontent.com` may serve a cached copy of `install.sh` for a few minutes after a push to `main`.

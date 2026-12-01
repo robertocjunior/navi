@@ -1,0 +1,383 @@
+package updater
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	zone "github.com/lrstanley/bubblezone"
+
+	"github.com/robertocjunior/navi/internal/i18n"
+	"github.com/robertocjunior/navi/locales"
+)
+
+func TestMain(m *testing.M) {
+	_ = i18n.Init(locales.FS, "", "en")
+	zone.NewGlobal()
+	os.Exit(m.Run())
+}
+
+func TestVersionHelpers(t *testing.T) {
+	maj, min, pat, pre, ok := ParseSemver("v0.3.0-rc.1+abc")
+	if !ok || maj != 0 || min != 3 || pat != 0 || pre != "rc.1" {
+		t.Fatalf("ParseSemver unexpected: %d.%d.%d-%s ok=%v", maj, min, pat, pre, ok)
+	}
+	if _, _, _, _, ok := ParseSemver("dev"); ok {
+		t.Fatal("dev should not parse as semver")
+	}
+
+	cases := []struct {
+		cur, lat string
+		want     bool
+	}{
+		{"v0.2.0", "v0.3.0", true},
+		{"v0.3.0", "v0.3.0", false},
+		{"v0.3.0", "v0.2.9", false},
+		{"v0.3.0-rc.1", "v0.3.0", true},
+		{"v0.3.0", "v0.3.0-rc.1", false},
+		{"dev", "v0.3.0", true},
+		{"", "v0.3.0", true},
+		{"v0.3.0", "invalid", false},
+	}
+	for _, c := range cases {
+		if got := IsNewer(c.cur, c.lat); got != c.want {
+			t.Errorf("IsNewer(%q, %q) = %v, want %v", c.cur, c.lat, got, c.want)
+		}
+	}
+
+	if got := ExtractCodename("navi v0.3.0 (Link)"); got != "Link" {
+		t.Errorf("ExtractCodename = %q, want Link", got)
+	}
+	if got := ExtractCodename("navi v0.3.0"); got != "" {
+		t.Errorf("ExtractCodename without parens = %q", got)
+	}
+	if got := FormatVersion("v0.3.0", "Link"); got != "v0.3.0 (Link)" {
+		t.Errorf("FormatVersion = %q", got)
+	}
+}
+
+func makeTarGz(t *testing.T, entries []struct {
+	name string
+	body []byte
+	link bool
+}) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, e := range entries {
+		hdr := &tar.Header{
+			Name: e.name,
+			Mode: 0o755,
+			Size: int64(len(e.body)),
+		}
+		if e.link {
+			hdr.Typeflag = tar.TypeSymlink
+			hdr.Linkname = "/etc/passwd"
+			hdr.Size = 0
+		} else {
+			hdr.Typeflag = tar.TypeReg
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if !e.link {
+			if _, err := tw.Write(e.body); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestGitHubServiceEndToEnd(t *testing.T) {
+	newBin := []byte("#!/bin/sh\necho navi v0.3.0\n")
+	tarball := makeTarGz(t, []struct {
+		name string
+		body []byte
+		link bool
+	}{
+		{name: "README.md", body: []byte("readme")},
+		{name: "navi", body: newBin},
+	})
+	sum := sha256.Sum256(tarball)
+	checksumTxt := fmt.Sprintf("%s  navi_linux_amd64.tar.gz\n", hex.EncodeToString(sum[:]))
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/robertocjunior/navi/releases/latest":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name": "v0.3.0",
+				"name":     "navi v0.3.0 (Link)",
+				"html_url": srv.URL + "/releases/v0.3.0",
+				"assets": []map[string]any{
+					{"name": "navi_linux_amd64.tar.gz", "browser_download_url": srv.URL + "/dl/navi.tar.gz"},
+					{"name": "checksums.txt", "browser_download_url": srv.URL + "/dl/checksums.txt"},
+				},
+			})
+		case "/dl/navi.tar.gz":
+			_, _ = w.Write(tarball)
+		case "/dl/checksums.txt":
+			_, _ = w.Write([]byte(checksumTxt))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	target := filepath.Join(t.TempDir(), "navi")
+	if err := os.WriteFile(target, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := &GitHubService{
+		Repo:                 "robertocjunior/navi",
+		APIBase:              srv.URL,
+		GOOS:                 "linux",
+		GOARCH:               "amd64",
+		ExecPath:             func() (string, error) { return target, nil },
+		AllowInsecureForTest: true,
+	}
+
+	rel, err := svc.CheckLatest(context.Background())
+	if err != nil {
+		t.Fatalf("CheckLatest: %v", err)
+	}
+	if rel.TagName != "v0.3.0" || rel.Codename != "Link" {
+		t.Fatalf("unexpected release: %+v", rel)
+	}
+
+	var stages []Stage
+	gotPath, err := svc.DownloadAndInstall(context.Background(), rel, func(st Stage) {
+		stages = append(stages, st)
+	})
+	if err != nil {
+		t.Fatalf("DownloadAndInstall: %v", err)
+	}
+	if gotPath != target {
+		t.Fatalf("installed path = %q, want %q", gotPath, target)
+	}
+	if len(stages) != 3 || stages[0] != StageDownloading || stages[1] != StageVerifying || stages[2] != StageInstalling {
+		t.Fatalf("stages = %v", stages)
+	}
+	gotData, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotData, newBin) {
+		t.Fatalf("binary content mismatch: %q", gotData)
+	}
+	fi, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("expected executable permissions, got %v", fi.Mode().Perm())
+	}
+}
+
+func TestGitHubServiceSecurity(t *testing.T) {
+	tarball := makeTarGz(t, []struct {
+		name string
+		body []byte
+		link bool
+	}{{name: "navi", body: []byte("new")}})
+
+	// 1. Bad checksum preserves existing binary
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/dl/navi.tar.gz":
+			_, _ = w.Write(tarball)
+		case "/dl/checksums.txt":
+			_, _ = w.Write([]byte(strings.Repeat("0", 64) + "  navi_linux_amd64.tar.gz\n"))
+		}
+	}))
+	defer srv.Close()
+
+	target := filepath.Join(t.TempDir(), "navi")
+	_ = os.WriteFile(target, []byte("keep-original"), 0o755)
+	svc := &GitHubService{
+		GOOS:                 "linux",
+		GOARCH:               "amd64",
+		ExecPath:             func() (string, error) { return target, nil },
+		AllowInsecureForTest: true,
+	}
+	_, err := svc.DownloadAndInstall(context.Background(), Release{
+		TagName:     "v0.3.0",
+		AssetName:   "navi_linux_amd64.tar.gz",
+		AssetURL:    srv.URL + "/dl/navi.tar.gz",
+		ChecksumURL: srv.URL + "/dl/checksums.txt",
+	}, nil)
+	if err == nil {
+		t.Fatal("expected checksum mismatch error")
+	}
+	if data, _ := os.ReadFile(target); string(data) != "keep-original" {
+		t.Fatalf("binary modified on checksum failure: %q", data)
+	}
+
+	// 2. Untrusted URL rejected when AllowInsecureForTest is false
+	strict := DefaultService("v0.2.0")
+	strict.GOOS, strict.GOARCH = "linux", "amd64"
+	if err := strict.validateURL("http://github.com/a/b"); err == nil {
+		t.Error("expected http URL to be rejected")
+	}
+	if err := strict.validateURL("https://evil.example.com/navi.tar.gz"); err == nil {
+		t.Error("expected untrusted host to be rejected")
+	}
+	if err := strict.validateURL("https://objects.githubusercontent.com/some/asset"); err != nil {
+		t.Errorf("expected trusted host to pass, got %v", err)
+	}
+
+	// 3. Symlink-only or missing navi binary in tar.gz rejected
+	symlinkTar := makeTarGz(t, []struct {
+		name string
+		body []byte
+		link bool
+	}{{name: "navi", link: true}})
+	tmpTar := filepath.Join(t.TempDir(), "bad.tar.gz")
+	_ = os.WriteFile(tmpTar, symlinkTar, 0o644)
+	if err := installFromTarGz(tmpTar, target); err == nil {
+		t.Error("expected symlink tar entry to be rejected")
+	}
+}
+
+type fakeService struct {
+	rel     Release
+	err     error
+	instErr error
+	path    string
+	calls   int
+}
+
+func (f *fakeService) CheckLatest(context.Context) (Release, error) {
+	f.calls++
+	return f.rel, f.err
+}
+
+func (f *fakeService) DownloadAndInstall(_ context.Context, _ Release, onStage func(Stage)) (string, error) {
+	if onStage != nil {
+		onStage(StageDownloading)
+		onStage(StageVerifying)
+		onStage(StageInstalling)
+	}
+	return f.path, f.instErr
+}
+
+func clickZone(t *testing.T, m tea.Model, id string) (tea.Model, tea.Cmd) {
+	t.Helper()
+	m.View()
+	time.Sleep(40 * time.Millisecond)
+	z := zone.Get(id)
+	if z.IsZero() {
+		t.Fatalf("zone %q not found", id)
+	}
+	return m.Update(tea.MouseMsg{X: z.StartX + 1, Y: z.StartY, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+}
+
+func runCmd(m tea.Model, cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	if cmd == nil {
+		return m, nil
+	}
+	return m.Update(cmd())
+}
+
+func TestUpdaterTUIFlows(t *testing.T) {
+	// 1. Up to date -> Close button quits
+	svc := &fakeService{rel: Release{TagName: "v0.2.0", Name: "navi v0.2.0"}}
+	m0 := New("v0.2.0", "", svc)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = runCmd(m, m0.checkCmd())
+	if m.(Model).state != stateUpToDate {
+		t.Fatalf("state = %v, want stateUpToDate", m.(Model).state)
+	}
+	_, cmd := clickZone(t, m, m.(Model).closeID())
+	if cmd == nil || cmd() != tea.Quit() {
+		t.Fatal("Close click did not quit")
+	}
+
+	// 2. Update available -> No button quits
+	svcAvail := &fakeService{
+		rel:  Release{TagName: "v0.3.0", Name: "navi v0.3.0 (Link)", Codename: "Link"},
+		path: "/home/user/.local/bin/navi",
+	}
+	m1 := New("v0.2.0", "", svcAvail)
+	m = m1
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = runCmd(m, m1.checkCmd())
+	if m.(Model).state != stateAvailable {
+		t.Fatalf("state = %v, want stateAvailable", m.(Model).state)
+	}
+	_, cmd = clickZone(t, m, m.(Model).noID())
+	if cmd == nil || cmd() != tea.Quit() {
+		t.Fatal("No click did not quit")
+	}
+
+	// 3. Update available -> Yes button installs -> Done -> Close quits
+	m = m1
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = runCmd(m, m1.checkCmd())
+	m, cmd = clickZone(t, m, m.(Model).yesID())
+	for i := 0; i < 6 && cmd != nil; i++ {
+		m, cmd = runCmd(m, cmd)
+	}
+	if m.(Model).state != stateDone || m.(Model).installedPath != "/home/user/.local/bin/navi" {
+		t.Fatalf("expected stateDone, got state=%v path=%q", m.(Model).state, m.(Model).installedPath)
+	}
+	if !strings.Contains(ansi.Strip(m.View()), "v0.3.0 (Link)") {
+		t.Fatalf("done view missing version:\n%s", ansi.Strip(m.View()))
+	}
+	_, cmd = clickZone(t, m, m.(Model).closeID())
+	if cmd == nil || cmd() != tea.Quit() {
+		t.Fatal("Done Close click did not quit")
+	}
+
+	// 4. Keyboard "s" starts install immediately
+	m = m1
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = runCmd(m, m1.checkCmd())
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	if m.(Model).state != stateInstalling || cmd == nil {
+		t.Fatalf("expected stateInstalling on 's', got %v", m.(Model).state)
+	}
+	_, _ = m.(Model).quit()
+
+	// 5. Error during check -> Retry click re-checks
+	svcErr := &fakeService{err: errors.New("network down")}
+	m2 := New("v0.2.0", "", svcErr)
+	m = m2
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = runCmd(m, m2.checkCmd())
+	if m.(Model).state != stateError {
+		t.Fatalf("expected stateError, got %v", m.(Model).state)
+	}
+	svcErr.err = nil
+	svcErr.rel = Release{TagName: "v0.2.0"}
+	m, cmd = clickZone(t, m, m.(Model).retryID())
+	m, _ = runCmd(m, cmd)
+	if m.(Model).state != stateUpToDate {
+		t.Fatalf("expected stateUpToDate after retry, got %v", m.(Model).state)
+	}
+}

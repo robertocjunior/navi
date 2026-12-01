@@ -41,7 +41,7 @@ Alternatives:
 - Go 1.24+: `go install github.com/robertocjunior/navi@latest`
 - Manual: download `navi_linux_<arch>.tar.gz` from [Releases](https://github.com/robertocjunior/navi/releases).
 
-To update, run the installer again. To uninstall, remove `~/.local/bin/navi` and, optionally,
+To update, run `navi --update` or run the installer again. To uninstall, remove `~/.local/bin/navi` and, optionally,
 `~/.config/navi`.
 
 ## Usage
@@ -50,6 +50,7 @@ To update, run the installer again. To uninstall, remove `~/.local/bin/navi` and
 navi             # open the current directory
 navi <path>      # open a specific directory
 navi --config    # open the settings panel
+navi --update    # check for and install updates
 navi --version
 ```
 

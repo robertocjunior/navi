@@ -14,6 +14,7 @@ import (
 	"github.com/robertocjunior/navi/internal/i18n"
 	"github.com/robertocjunior/navi/internal/settings"
 	"github.com/robertocjunior/navi/internal/ui"
+	"github.com/robertocjunior/navi/internal/updater"
 	"github.com/robertocjunior/navi/locales"
 )
 
@@ -79,6 +80,14 @@ func run() int {
 
 	if opts.Config {
 		p := tea.NewProgram(settings.New(cfgPath, cfg, loadErr), tea.WithAltScreen(), tea.WithMouseCellMotion())
+		if _, err := p.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "navi:", i18n.T("cli.error", "error", err))
+			return 1
+		}
+		return 0
+	}
+	if opts.Update {
+		p := tea.NewProgram(updater.New(version, codename, updater.DefaultService(version)), tea.WithAltScreen(), tea.WithMouseCellMotion())
 		if _, err := p.Run(); err != nil {
 			fmt.Fprintln(os.Stderr, "navi:", i18n.T("cli.error", "error", err))
 			return 1
