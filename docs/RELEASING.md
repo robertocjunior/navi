@@ -8,7 +8,7 @@ Two GitHub Actions workflows automate verification and releases:
 
 | Workflow | Trigger | Actions | Publishes? |
 |---|---|---|---|
-| [ci.yml](../.github/workflows/ci.yml) | Push to `main` or any pull request | `gofmt` check, `go vet ./...`, `go test -count=1 ./...`, `CGO_ENABLED=0 go build -trimpath -o navi .` | No |
+| [ci.yml](../.github/workflows/ci.yml) | Push to `main` or PR touching `*.go`, `go.mod`, `go.sum`, `locales/**/*.json`, or `ci.yml` | `gofmt` check, `go vet ./...`, `go test -count=1 ./...`, `CGO_ENABLED=0 go build -trimpath -o navi .` | No |
 | [release.yml](../.github/workflows/release.yml) | Push of a tag matching `v*` | `go test -count=1 ./...`, builds `linux/amd64` and `linux/arm64` binaries, packages tarballs, generates `checksums.txt`, signs provenance (Sigstore/SLSA), creates GitHub Release | Yes |
 
 Pushing commits to `main` never creates a release. A release is published automatically only when a `vX.Y.Z` tag is pushed.
