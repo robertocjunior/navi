@@ -450,10 +450,10 @@ var qaOverflow = map[string]string{
 	"props multiple 20x5": "QA-7", "props multiple 25x40": "QA-7",
 }
 
-var qaSizes = [][2]int{{40, 10}, {30, 8}, {20, 5}, {80, 24}, {25, 40}}
+var qaWindowSizes = [][2]int{{40, 10}, {30, 8}, {20, 5}, {80, 24}, {25, 40}}
 
-// qaFits checks the screen of a window (reports an error on any problem).
-func qaFits(t *testing.T, label string, m Model, w, h int) {
+// qaWinFits checks the screen of a window (reports an error on any problem).
+func qaWinFits(t *testing.T, label string, m Model, w, h int) {
 	t.Helper()
 	defer func() {
 		if r := recover(); r != nil {
@@ -480,13 +480,13 @@ func TestQASmallTerminalsAllWindows(t *testing.T) {
 	d := mkTree(t)
 	qaZip(t, filepath.Join(d, "z ç.zip"))
 	for name, open := range qaWindows(t, d) {
-		for _, sz := range qaSizes {
+		for _, sz := range qaWindowSizes {
 			w, h := sz[0], sz[1]
 			label := name + " " + strconv.Itoa(w) + "x" + strconv.Itoa(h)
 			if qaOverflow[label] != "" {
 				continue
 			}
-			qaFits(t, label, open(sized(New(d), w, h)), w, h)
+			qaWinFits(t, label, open(sized(New(d), w, h)), w, h)
 		}
 	}
 }
@@ -496,11 +496,11 @@ func TestQAWindowsWiderThanTerminal(t *testing.T) {
 	d := mkTree(t)
 	qaZip(t, filepath.Join(d, "z ç.zip"))
 	for name, open := range qaWindows(t, d) {
-		for _, sz := range qaSizes {
+		for _, sz := range qaWindowSizes {
 			w, h := sz[0], sz[1]
 			label := name + " " + strconv.Itoa(w) + "x" + strconv.Itoa(h)
 			if bug := qaOverflow[label]; bug != "" {
-				qaFits(t, bug+" "+label, open(sized(New(d), w, h)), w, h)
+				qaWinFits(t, bug+" "+label, open(sized(New(d), w, h)), w, h)
 			}
 		}
 	}

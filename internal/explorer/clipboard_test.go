@@ -179,8 +179,11 @@ func TestMarkedRowHighlight(t *testing.T) {
 
 	alphaIdx := IndexOf(m.entries, "alpha")
 	betaIdx := IndexOf(m.entries, "beta")
+	// Render alpha as an unmarked, non-cursor row first so it can be compared
+	// with the same row once it is marked.
+	m.cursor = betaIdx
+	unmarkedCell := m.listCell(alphaIdx, lw)
 	m.cursor = alphaIdx
-	unmarkedCell := m.listCell(betaIdx, lw)
 
 	// Shift+Down marks alpha and beta, leaving cursor on beta and alpha as non-cursor marked row.
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyShiftDown})
@@ -189,11 +192,14 @@ func TestMarkedRowHighlight(t *testing.T) {
 	}
 	markedCell := m.listCell(alphaIdx, lw)
 	if markedCell == unmarkedCell {
-		t.Error("marked non-cursor row rendered identically to unmarked row")
+		t.Error("marked non-cursor row rendered identically to the same row unmarked")
 	}
-	wantPlain := ansi.Strip(m.listCell(alphaIdx, lw))
-	if !strings.HasPrefix(wantPlain, "✓") {
-		t.Errorf("marked row missing checkmark prefix: %q", wantPlain)
+	markedPlain, unmarkedPlain := ansi.Strip(markedCell), ansi.Strip(unmarkedCell)
+	if !strings.HasPrefix(markedPlain, "✓") {
+		t.Errorf("marked row missing checkmark prefix: %q", markedPlain)
+	}
+	if !strings.HasPrefix(unmarkedPlain, " ") || strings.TrimPrefix(markedPlain, "✓") != strings.TrimPrefix(unmarkedPlain, " ") {
+		t.Errorf("marking changed the row content:\nunmarked %q\nmarked   %q", unmarkedPlain, markedPlain)
 	}
 	if got := ansi.StringWidth(markedCell); got != lw {
 		t.Errorf("marked row width = %d, want %d", got, lw)

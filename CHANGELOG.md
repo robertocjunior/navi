@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-02
+
+Codename: **master_sword**.
+
+### Changed
+- Multi-selected items in the file list are now highlighted across the whole row (with the `✓` mark kept), in a shade derived from the accent color and dimmed when the list does not have focus. Cut items that are selected are shown in italics.
+
 ## [1.0.0] - 2026-12-02
 
 Codename: **master_sword**. First stable release: the configuration file and command-line options are unchanged from 0.6.0, so existing setups keep working.
@@ -107,6 +114,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[1.1.0]: https://github.com/robertocjunior/navi/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/robertocjunior/navi/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/robertocjunior/navi/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/robertocjunior/navi/compare/v0.5.0...v0.5.1
