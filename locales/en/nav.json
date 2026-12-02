@@ -12,6 +12,7 @@
   "nav.help.history": "back / forward (also ← → at the top and the mouse side buttons)",
   "nav.help.up": "go to the parent folder (also ↑ at the top)",
   "nav.help.address": "edit the address (also click next to the path)",
+  "nav.help.pin": "pin / unpin folder in the sidebar (Shift+↑ ↓ reorders)",
   "nav.help.address_key": "  in the address",
   "nav.help.address_keys": "Enter goes · Esc cancels · Tab completes · accepts ~ and C:\\...",
   "nav.help.type_ahead_key": "letters / numbers",
@@ -19,5 +20,15 @@
   "nav.help.sort_key": "click a column title",
   "nav.help.sort": "sort by Name / Size / Modified (click again to reverse)",
   "nav.help.size_key": "  by Size",
-  "nav.help.size": "folder sizes are calculated in the background"
+  "nav.help.size": "folder sizes are calculated in the background",
+
+  "nav.pins.title": "Pinned",
+  "nav.pins.pinned": "Pinned: {name}",
+  "nav.pins.unpinned": "Unpinned: {name}",
+  "nav.menu.pin": "Pin to sidebar",
+  "nav.menu.unpin": "Unpin from sidebar",
+  "nav.menu.pin_folder": "Pin this folder",
+  "nav.menu.unpin_folder": "Unpin this folder",
+  "nav.menu.move_up": "Move up",
+  "nav.menu.move_down": "Move down"
 }

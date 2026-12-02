@@ -316,8 +316,8 @@ func (m Model) navigateTo(dir, focus string, force, hist bool) Model {
 	node := m.tree.Reveal(dir)
 	m.tree.Expand(node)
 	m.trows = m.tree.Rows(m.dir)
-	m.tcursor = indexNode(m.trows, node)
-	m.toffset = ClampScroll(m.tcursor, m.toffset, m.paneRows(), len(m.trows))
+	m.tcursor = m.pinHeaderCount() + indexNode(m.trows, node)
+	m.toffset = ClampScroll(m.tcursor, m.toffset, m.paneRows(), m.sideLen())
 	m.fix()
 	return m
 }
@@ -334,15 +334,14 @@ func indexNode(rows []*Node, n *Node) int {
 // refreshRows recomputes the tree rows keeping the cursor on the same node (or,
 // if it disappeared because it was collapsed, on the nearest visible ancestor).
 func (m *Model) refreshRows() {
-	var cur *Node
-	if m.tcursor >= 0 && m.tcursor < len(m.trows) {
-		cur = m.trows[m.tcursor]
-	}
+	r, ok := m.sideRowAt(m.tcursor)
 	m.trows = m.tree.Rows(m.dir)
-	for n := cur; n != nil; n = n.Parent {
-		if i := indexNode(m.trows, n); m.trows[i] == n {
-			m.tcursor = i
-			break
+	if ok && r.kind == sideTree {
+		for n := r.node; n != nil; n = n.Parent {
+			if i := indexNode(m.trows, n); m.trows[i] == n {
+				m.tcursor = m.pinHeaderCount() + i
+				break
+			}
 		}
 	}
 	m.fix()
@@ -357,8 +356,16 @@ func (m *Model) fix() {
 	for i := m.offset; i < min(m.offset+h, n); i++ {
 		m.entries[i].loadInfo(m.dir)
 	}
-	m.tcursor = ClampCursor(m.tcursor, len(m.trows))
-	m.toffset = ClampScroll(m.tcursor, m.toffset, h, len(m.trows))
+	total := m.sideLen()
+	m.tcursor = ClampCursor(m.tcursor, total)
+	if r, ok := m.sideRowAt(m.tcursor); ok && r.kind == sidePinSep {
+		if m.tcursor+1 < total {
+			m.tcursor++
+		} else if m.tcursor > 0 {
+			m.tcursor--
+		}
+	}
+	m.toffset = ClampScroll(m.tcursor, m.toffset, h, total)
 }
 
 func (m Model) activate(idx int) Model {
@@ -387,28 +394,26 @@ func (m Model) goUp() Model {
 	return m.navigate(parent, filepath.Base(m.dir), false)
 }
 
-// treeSelect moves the tree cursor to idx and opens the folder in the right pane.
+// treeSelect moves the sidebar cursor to idx and opens the folder in the right pane.
 func (m Model) treeSelect(idx int) Model {
-	idx = ClampCursor(idx, len(m.trows))
-	if idx >= len(m.trows) {
-		return m
-	}
-	n := m.trows[idx]
-	m.tcursor = idx
-	if n.Path == m.dir {
-		m.fix()
-		return m
-	}
-	return m.navigate(n.Path, "", true)
+	return m.sideSelect(idx, 0)
 }
 
 func (m Model) treeToggle(idx int) Model {
-	if idx < 0 || idx >= len(m.trows) {
+	r, ok := m.sideRowAt(idx)
+	if !ok {
 		return m
 	}
-	m.tree.Toggle(m.trows[idx])
-	m.tcursor = idx
-	m.refreshRows()
+	switch r.kind {
+	case sidePinHeader:
+		return m.togglePinsCollapsed()
+	case sidePin:
+		return m.openPin(r.pinIdx)
+	case sideTree:
+		m.tree.Toggle(r.node)
+		m.tcursor = idx
+		m.refreshRows()
+	}
 	return m
 }
 
@@ -667,40 +672,72 @@ func (m Model) treeKey(k tea.KeyMsg) Model {
 	h := m.paneRows()
 	switch k.String() {
 	case "up", "k":
-		return m.treeSelect(m.tcursor - 1)
+		return m.sideSelect(m.tcursor-1, -1)
 	case "down", "j":
-		return m.treeSelect(m.tcursor + 1)
+		return m.sideSelect(m.tcursor+1, +1)
 	case "pgup":
-		return m.treeSelect(m.tcursor - h)
+		return m.sideSelect(m.tcursor-h, -1)
 	case "pgdown":
-		return m.treeSelect(m.tcursor + h)
+		return m.sideSelect(m.tcursor+h, +1)
 	case "home", "g":
-		return m.treeSelect(0)
+		return m.sideSelect(0, +1)
 	case "end", "G":
-		return m.treeSelect(len(m.trows) - 1)
+		return m.sideSelect(m.sideLen()-1, -1)
+	case "shift+up":
+		if r, ok := m.sideRowAt(m.tcursor); ok && r.kind == sidePin {
+			return m.movePin(r.pinIdx, -1)
+		}
+	case "shift+down":
+		if r, ok := m.sideRowAt(m.tcursor); ok && r.kind == sidePin {
+			return m.movePin(r.pinIdx, +1)
+		}
 	case "enter", " ":
 		return m.treeToggle(m.tcursor)
 	case "right", "l":
-		if m.tcursor >= len(m.trows) {
+		r, ok := m.sideRowAt(m.tcursor)
+		if !ok {
 			return m
 		}
-		n := m.trows[m.tcursor]
-		if !n.Expanded {
-			return m.treeToggle(m.tcursor)
-		}
-		if m.tcursor+1 < len(m.trows) && m.trows[m.tcursor+1].Parent == n {
-			return m.treeSelect(m.tcursor + 1)
+		switch r.kind {
+		case sidePinHeader:
+			if m.nav.pinsCollapsed {
+				return m.togglePinsCollapsed()
+			}
+			if len(m.nav.pins) > 0 {
+				return m.sideSelect(1, +1)
+			}
+		case sidePin:
+			return m.openPin(r.pinIdx)
+		case sideTree:
+			n := r.node
+			if !n.Expanded {
+				return m.treeToggle(m.tcursor)
+			}
+			treeIdx := m.tcursor - m.pinHeaderCount()
+			if treeIdx+1 < len(m.trows) && m.trows[treeIdx+1].Parent == n {
+				return m.sideSelect(m.tcursor+1, +1)
+			}
 		}
 	case "left", "h":
-		if m.tcursor >= len(m.trows) {
+		r, ok := m.sideRowAt(m.tcursor)
+		if !ok {
 			return m
 		}
-		n := m.trows[m.tcursor]
-		if n.Expanded && n.Parent != nil && m.tree.hasVisibleChildren(n, m.dir) {
-			return m.treeToggle(m.tcursor)
-		}
-		if n.Parent != nil {
-			return m.treeSelect(indexNode(m.trows, n.Parent))
+		switch r.kind {
+		case sidePinHeader:
+			if !m.nav.pinsCollapsed {
+				return m.togglePinsCollapsed()
+			}
+		case sidePin:
+			return m.sideSelect(0, -1)
+		case sideTree:
+			n := r.node
+			if n.Expanded && n.Parent != nil && m.tree.hasVisibleChildren(n, m.dir) {
+				return m.treeToggle(m.tcursor)
+			}
+			if n.Parent != nil {
+				return m.sideSelect(m.pinHeaderCount()+indexNode(m.trows, n.Parent), -1)
+			}
 		}
 	}
 	return m
@@ -853,10 +890,14 @@ func (m Model) handleMouseBase(e tea.MouseMsg) Model {
 	}
 
 	h := m.paneRows()
-	// tree
+	// sidebar (pinned + tree)
 	if m.sideWidth() > 0 {
-		for slot := 0; slot < min(h, len(m.trows)-m.toffset); slot++ {
+		for slot := 0; slot < min(h, m.sideLen()-m.toffset); slot++ {
 			idx := m.toffset + slot
+			r, ok := m.sideRowAt(idx)
+			if !ok {
+				continue
+			}
 			if inZone(m.treeArrowID(slot), e) {
 				m.focus = paneTree
 				m.lastClick = ""
@@ -864,14 +905,24 @@ func (m Model) handleMouseBase(e tea.MouseMsg) Model {
 			}
 			if inZone(m.treeRowID(slot), e) {
 				m.focus = paneTree
-				key := "t" + m.trows[idx].Path
-				if m.isDouble(key) {
+				switch r.kind {
+				case sidePinHeader:
+					m.tcursor = idx
 					m.lastClick = ""
-					return m.treeToggle(idx)
+					return m.togglePinsCollapsed()
+				case sidePin:
+					m.lastClick = ""
+					return m.openPin(r.pinIdx)
+				case sideTree:
+					key := "t" + r.node.Path
+					if m.isDouble(key) {
+						m.lastClick = ""
+						return m.treeToggle(idx)
+					}
+					m = m.treeSelect(idx)
+					m.remember(key)
+					return m
 				}
-				m = m.treeSelect(idx)
-				m.remember(key)
-				return m
 			}
 		}
 	}
@@ -922,7 +973,7 @@ func (m Model) scroll(e tea.MouseMsg, delta int) Model {
 	h := m.paneRows()
 	m.lastClick = ""
 	if m.overTree(e) {
-		m.toffset = min(max(m.toffset+delta, 0), max(len(m.trows)-h, 0))
+		m.toffset = min(max(m.toffset+delta, 0), max(m.sideLen()-h, 0))
 		return m
 	}
 	m.offset = min(max(m.offset+delta, 0), max(len(m.entries)-h, 0))
@@ -1052,13 +1103,22 @@ func (m Model) markedStyle(p pane) lipgloss.Style {
 	return dimMarked
 }
 
-// treeCell renders tree row slot with width w.
+// treeCell renders sidebar row slot (pinned section or folder tree) with width w.
 func (m Model) treeCell(slot, w int) string {
 	idx := m.toffset + slot
-	if idx >= len(m.trows) {
+	r, ok := m.sideRowAt(idx)
+	if !ok {
 		return strings.Repeat(" ", w)
 	}
-	n := m.trows[idx]
+	switch r.kind {
+	case sidePinHeader:
+		return m.renderPinHeader(slot, idx, w)
+	case sidePin:
+		return m.renderPinRow(slot, idx, r.pinIdx, w)
+	case sidePinSep:
+		return renderPinSep(w)
+	}
+	n := r.node
 	arrow := "▸ "
 	switch {
 	case n.Expanded && n.Loaded && !m.tree.hasVisibleChildren(n, m.dir):

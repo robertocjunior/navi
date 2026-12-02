@@ -38,6 +38,11 @@ type navState struct {
 	dsRunning bool
 	dsCancel  context.CancelFunc
 	dsCh      chan tea.Msg
+
+	// pinned folders in the sidebar
+	pins          []string
+	pinsPath      string
+	pinsCollapsed bool
 }
 
 // navHelp: extra help lines (F1). Cells are i18n keys; literal key names
@@ -48,6 +53,7 @@ var navHelp = [][2]string{
 	{"Alt+←  Alt+→", "nav.help.history"},
 	{"Alt+↑", "nav.help.up"},
 	{"Ctrl+L", "nav.help.address"},
+	{"Ctrl+D", "nav.help.pin"},
 	{"nav.help.address_key", "nav.help.address_keys"},
 	{"nav.help.type_ahead_key", "nav.help.type_ahead"},
 	{"nav.help.sort_key", "nav.help.sort"},
@@ -64,6 +70,8 @@ func navKeyHook(m Model, k tea.KeyMsg) (Model, tea.Cmd, bool) {
 		return m.goUp(), nil, true
 	case "ctrl+l":
 		return m.openAddr(), nil, true
+	case "ctrl+d":
+		return m.pinShortcut(), nil, true
 	}
 	if m.focus == paneList && config.Get().TypeAhead {
 		if nm, ok := m.typeAhead(k); ok {

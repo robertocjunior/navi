@@ -12,6 +12,7 @@
   "nav.help.history": "volta / avança (também ← → no topo e botões laterais do mouse)",
   "nav.help.up": "vai para a pasta acima (também ↑ no topo)",
   "nav.help.address": "edita o endereço (também clique ao lado do caminho)",
+  "nav.help.pin": "fixa / desafixa pasta na barra lateral (Shift+↑ ↓ reordena)",
   "nav.help.address_key": "  no endereço",
   "nav.help.address_keys": "Enter vai · Esc cancela · Tab completa · aceita ~ e C:\\...",
   "nav.help.type_ahead_key": "letras / números",
@@ -19,5 +20,15 @@
   "nav.help.sort_key": "clique no título",
   "nav.help.sort": "ordena por Nome / Tamanho / Modificado (de novo inverte)",
   "nav.help.size_key": "  por Tamanho",
-  "nav.help.size": "calcula o tamanho das pastas em segundo plano"
+  "nav.help.size": "calcula o tamanho das pastas em segundo plano",
+
+  "nav.pins.title": "Fixados",
+  "nav.pins.pinned": "fixado: {name}",
+  "nav.pins.unpinned": "desafixado: {name}",
+  "nav.menu.pin": "Fixar na barra lateral",
+  "nav.menu.unpin": "Desafixar da barra lateral",
+  "nav.menu.pin_folder": "Fixar esta pasta",
+  "nav.menu.unpin_folder": "Desafixar esta pasta",
+  "nav.menu.move_up": "Mover para cima",
+  "nav.menu.move_down": "Mover para baixo"
 }

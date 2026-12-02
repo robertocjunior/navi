@@ -78,7 +78,7 @@ func TestQAFolderMenuFullOrder(t *testing.T) {
 	d := mkTree(t)
 	m := sized(New(d), 120, 30)
 	m.menu = m.folderMenu(10, 10)
-	want := "New file,New folder,|,Paste(x),|,Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path"
+	want := "New file,New folder,|,Paste(x),|,Pin this folder,|,Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path"
 	if got := qaMenuShape(m); got != want {
 		t.Errorf("folder menu:\n got %s\nwant %s", got, want)
 	}
@@ -90,7 +90,7 @@ func TestQAFolderMenuFullOrder(t *testing.T) {
 	m.cursor = IndexOf(m.entries, "beta")
 	m, _ = qaKey(m, tea.KeyCtrlC)
 	m.menu = m.folderMenu(10, 10)
-	want = "New file,New folder,|,Paste,Undo Delete,|,Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path"
+	want = "New file,New folder,|,Paste,Undo Delete,|,Pin this folder,|,Open terminal here,Open in Windows Explorer,Open in VS Code,Copy path,Copy Windows path"
 	if got := qaMenuShape(m); got != want {
 		t.Errorf("folder menu with journal:\n got %s\nwant %s", got, want)
 	}

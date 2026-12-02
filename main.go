@@ -105,6 +105,7 @@ func run() int {
 		Version:      version,
 		Codename:     codename,
 		ConfigPath:   cfgPath,
+		PinsPath:     config.PinsPath(),
 		CheckUpdates: cfg.CheckUpdates && version != "dev",
 		CachePath:    config.UpdateCheckPath(),
 	}), tea.WithAltScreen(), mouse).Run()

@@ -93,6 +93,9 @@ func (m Model) rightClick(e tea.MouseMsg) Model {
 	m.menu = nil
 	m.fileMenuOpen = false // a context menu is not the File dropdown
 	m.drag = nil
+	if nm, ok := m.sideRightClick(e); ok {
+		return nm
+	}
 	row, ok := m.listRowAt(e)
 	if !ok {
 		return m // folder bar, header, footer: no menu
@@ -123,6 +126,7 @@ func (m Model) folderMenu(x, y int) *ctxMenu {
 		menuItemDef{label: i18n.T("menu.paste"), shortcut: "Ctrl+V", disabled: m.clip == nil || m.op != nil,
 			action: func(m Model) (Model, tea.Cmd) { return m.paste() }})
 	items = append(items, m.opsFolderEdit()...)
+	items = group(items, m.navFolderMenu())
 	items = group(items, m.sysFolderMenu())
 	items = group(items, m.archFolderMenu())
 	return &ctxMenu{x: x, y: y, hot: -1, items: items}
@@ -197,6 +201,7 @@ func (m Model) itemMenu(idx, x, y int) *ctxMenu {
 			return m.openRename(path), nil
 		}},
 	}
+	items = group(items, m.navItemMenu(idx, targets))
 	items = group(items, m.sysItemMenu(idx, targets))
 	items = group(items, m.archItemMenu(idx, targets))
 	items = append(items, menuItemDef{sep: true},

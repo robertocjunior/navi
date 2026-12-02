@@ -24,6 +24,7 @@ type Options struct {
 	Version      string
 	Codename     string
 	ConfigPath   string
+	PinsPath     string
 	CheckUpdates bool
 	UpdateSvc    updater.Service
 	CachePath    string
@@ -50,8 +51,12 @@ func New(startDir string) Model { return NewWithOptions(startDir, Options{}) }
 
 // NewWithOptions creates the root model with host options.
 func NewWithOptions(startDir string, opts Options) Model {
+	exp := explorer.New(startDir)
+	if opts.PinsPath != "" {
+		exp = exp.WithPinsPath(opts.PinsPath)
+	}
 	return Model{
-		explorer: explorer.New(startDir),
+		explorer: exp,
 		opts:     opts,
 	}
 }

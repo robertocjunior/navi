@@ -134,11 +134,14 @@ func TestMenuEmptyAreaAlwaysFolderMenu(t *testing.T) {
 	}
 }
 
-func TestMenuNeverInTree(t *testing.T) {
+func TestMenuInTreeHasPinOption(t *testing.T) {
 	m := sized(New(mkTree(t)), 120, 30)
-	m = rclick(m, 3, listTop+3)
-	if m.menu != nil {
-		t.Error("menu on the folder bar")
+	m = rclick(m, 3, listTop+1)
+	if m.menu == nil {
+		t.Fatal("expected context menu on folder tree node")
+	}
+	if !hasLabel(m, "Pin to sidebar") {
+		t.Errorf("expected Pin option in tree menu, got %v", menuLabels(m))
 	}
 }
 
