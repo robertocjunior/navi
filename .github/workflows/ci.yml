@@ -43,5 +43,10 @@ jobs:
       - name: Test
         run: go test -count=1 ./...
 
+      # Fails when the code reaches a known vulnerability in a dependency or in
+      # the Go standard library (https://go.dev/doc/security/vuln/).
+      - name: Vulnerability check (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath -o navi .

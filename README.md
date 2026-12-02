@@ -38,7 +38,7 @@ to `~/.local/bin`. It does not use `sudo` or modify shell profiles.
 
 Alternatives:
 
-- Go 1.24+: `go install github.com/robertocjunior/navi@latest`
+- Go 1.26+: `go install github.com/robertocjunior/navi@latest`
 - Manual: download `navi_linux_<arch>.tar.gz` from [Releases](https://github.com/robertocjunior/navi/releases).
 
 To update, run `navi --update` or run the installer again. To uninstall, remove `~/.local/bin/navi` and, optionally,
@@ -123,7 +123,7 @@ go test ./...
 go build -o navi .
 ```
 
-Requires Go 1.24 or later. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+Requires Go 1.26 or later. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/ROADMAP.md](docs/ROADMAP.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License

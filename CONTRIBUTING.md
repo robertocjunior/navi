@@ -10,7 +10,7 @@ go test ./...
 go build -o navi .
 ```
 
-Go 1.24 or later is required. The project has no cgo dependencies.
+Go 1.26 or later is required. The project has no cgo dependencies.
 
 ## Guidelines
 

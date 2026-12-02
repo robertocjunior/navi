@@ -6,3 +6,13 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "ci"
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
+    groups:
+      # minor and patch updates arrive as a single weekly PR; major ones stay separate
+      go-minor-patch:
+        update-types: ["minor", "patch"]

@@ -34,6 +34,9 @@ jobs:
       - name: Test
         run: go test -count=1 ./...
 
+      - name: Vulnerability check (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
   release:
     needs: test
     runs-on: ubuntu-latest

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- Updated `golang.org/x/text` to v0.44.0, fixing an infinite loop on invalid input reachable from the file search ([GO-2026-5970](https://pkg.go.dev/vuln/GO-2026-5970)) and a panic in `x/text/secure/precis` ([GO-2026-6629](https://pkg.go.dev/vuln/GO-2026-6629)).
+- Release binaries are built with Go 1.27.4 (pinned by the `toolchain` line in `go.mod`), so they include the latest standard library security fixes.
+- CI and the release workflow run `govulncheck` and fail when the code reaches a known vulnerability.
+
+### Changed
+- Building from source now requires Go 1.26 or later.
+
 ## [1.1.0] - 2026-12-02
 
 Codename: **master_sword**.
@@ -114,6 +124,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[Unreleased]: https://github.com/robertocjunior/navi/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/robertocjunior/navi/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/robertocjunior/navi/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/robertocjunior/navi/compare/v0.5.1...v0.6.0
