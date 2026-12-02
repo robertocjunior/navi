@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-02
+
+Codename: **master_sword**.
+
+### Added
+- Windows-style **Pinned** folders section (`Fixados` in Portuguese) at the top of the sidebar, starting empty and appearing as soon as a folder is pinned. Supports collapsing/expanding, unified keyboard and mouse navigation with the folder tree, duplicate-name disambiguation, and persistence in `~/.config/navi/pins.json`.
+- `Ctrl+D` shortcut to pin/unpin the selected folder, sidebar item, or current folder; `Shift+↑`/`Shift+↓` to reorder pinned items in the sidebar.
+- Context menu actions to pin/unpin folders (from the file list, current folder area, and sidebar) and to reorder or unpin pinned items.
+- [AGENTS.md](AGENTS.md) documenting QA and CyberSec audit checklists and guidelines.
+
+### Security
+- Hardened `config.Load`, `config.LoadPins`, and `config.ReadLastDir` to reject symlinks, FIFOs/devices (`O_NOFOLLOW | O_NONBLOCK`, regular-file check), and oversized files.
+- Enforced strict path validation (`ValidPinPath`, rejecting invalid UTF-8, C0/C1 control characters, and invisible/bidi characters) and a `MaxPins` cap (100) to prevent UI/CPU DoS.
+- Sanitized CLI warning and error output written to `stderr` in `main.go`.
+
 ## [1.1.1] - 2026-12-02
 
 Codename: **master_sword**. Security release: update if you use 1.1.0 or earlier.
@@ -127,6 +142,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[1.2.0]: https://github.com/robertocjunior/navi/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/robertocjunior/navi/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/robertocjunior/navi/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/robertocjunior/navi/compare/v0.6.0...v1.0.0
