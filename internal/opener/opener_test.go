@@ -31,12 +31,14 @@ func TestEncodePS(t *testing.T) {
 }
 
 func TestDangerous(t *testing.T) {
-	for _, n := range []string{"a.exe", "B.BAT", "x.ps1", "shortcut.lnk", "setup.msi", "s.vbs", "c.cmd"} {
+	for _, n := range []string{"a.exe", "B.BAT", "x.ps1", "shortcut.lnk", "setup.msi", "s.vbs", "c.cmd",
+		"tool.py", "w.PYW", "pkg.msix", "disk.iso", "d.vhdx", "x.theme", "s.rdp", "addin.xll",
+		"a.exe.", "a.exe . .", "b.py "} {
 		if !IsDangerousOnWindows(n) {
 			t.Errorf("%s should be dangerous", n)
 		}
 	}
-	for _, n := range []string{"a.pdf", "b.txt", "c.xlsx", "d.png", "no-extension", "e.exe.txt"} {
+	for _, n := range []string{"a.pdf", "b.txt", "c.xlsx", "d.png", "no-extension", "e.exe.txt", "f.md.", "g.go"} {
 		if IsDangerousOnWindows(n) {
 			t.Errorf("%s should not be dangerous", n)
 		}

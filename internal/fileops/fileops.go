@@ -18,6 +18,10 @@ import (
 	"github.com/robertocjunior/navi/internal/i18n"
 )
 
+// renameNoReplace is RenameNoReplace; tests replace it to simulate a move
+// between partitions (EXDEV).
+var renameNoReplace = RenameNoReplace
+
 // Mode is the operation: copy or move (cut + paste).
 type Mode int
 
@@ -194,7 +198,7 @@ func RunOpts(ctx context.Context, mode Mode, srcs []string, destDir string, prog
 func (c *copier) place(src, dst, label string) bool {
 	res := c.res
 	if c.mode == Move {
-		err := RenameNoReplace(src, dst)
+		err := renameNoReplace(src, dst)
 		if err == nil {
 			c.done += treeSize(dst)
 			c.report(label)
@@ -282,7 +286,7 @@ func MoveTo(ctx context.Context, src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return unwrapPath(err)
 	}
-	err := RenameNoReplace(src, dst)
+	err := renameNoReplace(src, dst)
 	if err == nil || !errors.Is(err, syscall.EXDEV) {
 		return unwrapPath(err)
 	}
@@ -339,8 +343,20 @@ func (c *copier) report(cur string) {
 }
 
 // copyAny copies src to dst (which must not exist). Symlinks are copied as
-// symlinks (never followed); FIFOs/devices/sockets are refused.
+// symlinks (never followed); FIFOs/devices/sockets are refused. Everything in
+// the destination is created through an os.Root opened on dst's parent, so a
+// folder swapped for a symlink mid-copy cannot redirect writes elsewhere.
 func (c *copier) copyAny(src, dst string) error {
+	root, err := os.OpenRoot(filepath.Dir(dst))
+	if err != nil {
+		return unwrapPath(err)
+	}
+	defer root.Close()
+	return c.copyAt(root, filepath.Base(dst), src)
+}
+
+// copyAt copies src to name inside root (name must not exist).
+func (c *copier) copyAt(root *os.Root, name, src string) error {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
@@ -354,39 +370,60 @@ func (c *copier) copyAny(src, dst string) error {
 		if err != nil {
 			return unwrapPath(err)
 		}
-		return unwrapPath(os.Symlink(target, dst))
+		return unwrapPath(root.Symlink(target, name))
 	case fi.IsDir():
-		return c.copyDir(src, dst, fi)
+		return c.copyDirAt(root, name, src, fi)
 	case fi.Mode().IsRegular():
-		return c.copyFile(src, dst, fi)
+		return c.copyFileAt(root, name, src, fi)
 	default:
 		return fmt.Errorf("unsupported special file type (%s)", fi.Mode().Type())
 	}
 }
 
-func (c *copier) copyDir(src, dst string, fi os.FileInfo) error {
-	if err := os.Mkdir(dst, fi.Mode().Perm()|0o700); err != nil {
+func (c *copier) copyDirAt(root *os.Root, name, src string, fi os.FileInfo) error {
+	if err := root.Mkdir(name, fi.Mode().Perm()|0o700); err != nil {
 		return unwrapPath(err)
 	}
+	// descend through a descriptor: if name is swapped for a link to outside
+	// the destination, OpenRoot refuses it; later swaps do not affect sub
+	sub, err := root.OpenRoot(name)
+	if err != nil {
+		return unwrapPath(err)
+	}
+	defer sub.Close()
 	des, err := os.ReadDir(src)
 	if err != nil {
 		return unwrapPath(err)
 	}
 	var errs []error
 	for _, de := range des {
-		if err := c.copyAny(filepath.Join(src, de.Name()), filepath.Join(dst, de.Name())); err != nil {
+		if err := c.copyAt(sub, de.Name(), filepath.Join(src, de.Name())); err != nil {
 			if c.ctx.Err() != nil {
 				return c.ctx.Err()
 			}
 			errs = append(errs, fmt.Errorf("%s: %w", de.Name(), err))
 		}
 	}
-	_ = os.Chmod(dst, fi.Mode().Perm())
-	_ = os.Chtimes(dst, fi.ModTime(), fi.ModTime())
+	// permissions through the descriptor of the folder that was filled
+	if d, err := sub.Open("."); err == nil {
+		_ = d.Chmod(fi.Mode().Perm())
+		_ = d.Close()
+	}
+	_ = sub.Chtimes(".", fi.ModTime(), fi.ModTime())
 	return errors.Join(errs...)
 }
 
+// copyFile copies the regular file src to dst (which must not exist).
 func (c *copier) copyFile(src, dst string, fi os.FileInfo) error {
+	root, err := os.OpenRoot(filepath.Dir(dst))
+	if err != nil {
+		return unwrapPath(err)
+	}
+	defer root.Close()
+	return c.copyFileAt(root, filepath.Base(dst), src, fi)
+}
+
+func (c *copier) copyFileAt(root *os.Root, name, src string, fi os.FileInfo) error {
 	// without following links: an item swapped for a link after Lstat (e.g. to
 	// ~/.ssh/id_rsa) does not get the target's content copied
 	in, err := openNoFollow(src)
@@ -398,43 +435,44 @@ func (c *copier) copyFile(src, dst string, fi os.FileInfo) error {
 		return errors.New("the item changed during the operation")
 	}
 	// O_EXCL: fail instead of overwriting if something appears at the destination
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm()|0o200)
+	out, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm()|0o200)
 	if err != nil {
 		return unwrapPath(err)
 	}
+	discard := func() {
+		out.Close()
+		_ = root.Remove(name)
+	}
 	buf := make([]byte, 1<<20)
-	name := filepath.Base(src)
+	label := filepath.Base(src)
 	for {
 		if err := c.ctx.Err(); err != nil {
-			out.Close()
-			os.Remove(dst)
+			discard()
 			return err
 		}
 		n, rerr := in.Read(buf)
 		if n > 0 {
 			if _, werr := out.Write(buf[:n]); werr != nil {
-				out.Close()
-				os.Remove(dst)
+				discard()
 				return unwrapPath(werr)
 			}
 			c.done += int64(n)
-			c.report(name)
+			c.report(label)
 		}
 		if rerr == io.EOF {
 			break
 		}
 		if rerr != nil {
-			out.Close()
-			os.Remove(dst)
+			discard()
 			return unwrapPath(rerr)
 		}
 	}
 	_ = out.Chmod(fi.Mode().Perm()) // through the descriptor: never affects the target of a swapped link
 	if err := out.Close(); err != nil {
-		os.Remove(dst)
+		_ = root.Remove(name)
 		return unwrapPath(err)
 	}
-	_ = os.Chtimes(dst, fi.ModTime(), fi.ModTime())
+	_ = root.Chtimes(name, fi.ModTime(), fi.ModTime())
 	return nil
 }
 

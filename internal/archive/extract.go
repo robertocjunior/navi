@@ -107,6 +107,10 @@ type extractor struct {
 	last    time.Time
 }
 
+// testHookNewFolder, when set by tests, runs right after the new folder is
+// created and before it is opened (the window a concurrent swap would use).
+var testHookNewFolder func(path string)
+
 // Extract extracts archivePath. With newFolder, it creates in destDir a new
 // folder named after the archive without its extension (unique name) and
 // extracts into it; otherwise it extracts directly into destDir, renaming
@@ -134,21 +138,35 @@ func Extract(ctx context.Context, archivePath, destDir string, newFolder bool, l
 	}
 
 	dir := filepath.Clean(destDir)
-	if newFolder {
-		stem := StemName(filepath.Base(archivePath))
-		name, err := createUnique(stem, true, func(c string) error {
-			return os.Mkdir(filepath.Join(dir, c), 0o755)
-		})
-		if err != nil {
-			return res, err
-		}
-		dir = filepath.Join(dir, name)
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return res, err
 	}
+	// parent/folder stay valid even if the new folder is swapped for a link
+	// after Mkdir: the extraction goes through descriptors, never paths
+	parent, folder := root, ""
+	if newFolder {
+		stem := StemName(filepath.Base(archivePath))
+		name, err := createUnique(stem, true, func(c string) error {
+			return parent.Mkdir(c, 0o755)
+		})
+		if err != nil {
+			parent.Close()
+			return res, err
+		}
+		if testHookNewFolder != nil {
+			testHookNewFolder(filepath.Join(dir, name))
+		}
+		if root, err = parent.OpenRoot(name); err != nil {
+			parent.Close()
+			return res, err
+		}
+		folder, dir = name, filepath.Join(dir, name)
+	}
 	defer root.Close()
+	if newFolder {
+		defer parent.Close()
+	}
 
 	x := &extractor{ctx: ctx, root: root, dir: dir, lim: lim, res: &res, prog: prog,
 		archSize: max(afi.Size(), 1), topMap: map[string]string{}, files: map[string]string{}}
@@ -166,7 +184,7 @@ func Extract(ctx context.Context, archivePath, destDir string, newFolder bool, l
 	if errors.Is(err, ErrLimit) {
 		x.undo(newFolder)
 		if newFolder {
-			_ = os.RemoveAll(dir)
+			_ = parent.RemoveAll(folder)
 		}
 		res.Created = nil
 		return res, err
@@ -194,7 +212,7 @@ func (x *extractor) undo(newFolder bool) {
 		return // the caller removes the whole folder
 	}
 	for _, c := range x.created {
-		_ = os.RemoveAll(filepath.Join(x.dir, c))
+		_ = x.root.RemoveAll(c)
 	}
 }
 

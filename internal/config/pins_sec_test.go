@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,11 +51,11 @@ func TestPinsAndConfigRejectSymlinkAndFIFO(t *testing.T) {
 
 func TestConfigLoadSizeLimit(t *testing.T) {
 	big := filepath.Join(t.TempDir(), "big.json")
-	if err := os.WriteFile(big, []byte(strings.Repeat(" ", maxConfigFile+10)), 0o600); err != nil {
+	if err := os.WriteFile(big, []byte("{}"+strings.Repeat(" ", maxConfigFile+10)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(big); err == nil {
-		t.Error("config.Load should reject oversized file")
+	if _, err := Load(big); !errors.Is(err, errFileTooLarge) {
+		t.Errorf("config.Load oversized file: got %v, want errFileTooLarge", err)
 	}
 }
 

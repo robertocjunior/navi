@@ -2,6 +2,7 @@ package opener
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -33,8 +34,8 @@ func TestSEC1_NoUntrustedTextInScript(t *testing.T) {
 	if env := psEnv(nil, "x"); env[0] != "WSLENV=NAVI_TXT" {
 		t.Fatalf("unexpected env without WSLENV: %q", env)
 	}
-	if err := runPS(context.Background(), "exit 0", "a\x00b"); err == nil {
-		t.Error("NUL in the text accepted")
+	if err := runPS(context.Background(), "exit 0", "a\x00b"); !errors.Is(err, ErrBadPath) {
+		t.Errorf("NUL in the text: got %v, want ErrBadPath", err)
 	}
 }
 

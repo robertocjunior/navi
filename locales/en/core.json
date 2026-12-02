@@ -275,7 +275,7 @@
     "one": "{count} item skipped",
     "other": "{count} items skipped"
   },
-  "status.unsafe_windows_exe": "Windows executables are not opened for safety; opening in the editor",
+  "status.unsafe_windows_exe": "This file type can run code on Windows and is not opened there for safety; opening in the editor",
   "status.windows_failed": "Windows could not open the file ({err}); opening in the editor",
   "tree.title": "Folders"
 }

@@ -275,7 +275,7 @@
     "one": "{count} item ignorado",
     "other": "{count} itens ignorados"
   },
-  "status.unsafe_windows_exe": "executável do Windows não é aberto por segurança; abrindo no editor",
+  "status.unsafe_windows_exe": "este tipo de arquivo pode executar código no Windows e não é aberto lá por segurança; abrindo no editor",
   "status.windows_failed": "Windows não abriu ({err}); abrindo no editor",
   "tree.title": "Pastas"
 }

@@ -38,11 +38,14 @@ type cachedCheck struct {
 type retryHinter interface{ RetryDelay() time.Duration }
 
 func readCache(path string) (cachedCheck, bool) {
-	f, err := os.Open(path)
+	f, err := openCacheFile(path)
 	if err != nil {
 		return cachedCheck{}, false
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return cachedCheck{}, false
+	}
 	b, err := io.ReadAll(io.LimitReader(f, maxCacheBytes+1))
 	if err != nil || len(b) > maxCacheBytes {
 		return cachedCheck{}, false

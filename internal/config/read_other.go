@@ -8,6 +8,9 @@ import (
 	"os"
 )
 
+// errFileTooLarge is returned by readRegularFile when the file exceeds maxBytes.
+var errFileTooLarge = errors.New("config: file too large")
+
 // readRegularFile verifies path is a regular file (not a symlink or special
 // file) and reads at most maxBytes.
 func readRegularFile(path string, maxBytes int64) ([]byte, error) {
@@ -28,7 +31,7 @@ func readRegularFile(path string, maxBytes int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(b)) > maxBytes {
-		return nil, errors.New("config: file too large")
+		return nil, errFileTooLarge
 	}
 	return b, nil
 }

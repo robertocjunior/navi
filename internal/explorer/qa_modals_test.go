@@ -177,7 +177,7 @@ func TestQAMenuDisabledDuringTasks(t *testing.T) {
 // visible and the screen never overflows.
 func TestQAMenuScrollSmallScreen(t *testing.T) {
 	// Linux without a GUI: short labels (the menu with the WSL labels overflows
-	// the width — BUG QA-5, covered in TestQAWindowsWiderThanTerminal).
+	// the width — former BUG QA-5, covered in TestQAFormerOverflowWindowsFit).
 	// Widths >= 45: the item menu is 43-45 columns even with short labels.
 	installSys(t, opener.DetectWith(envFor(false, nil)))
 	d := mkTree(t)
@@ -437,7 +437,8 @@ func qaWindows(t *testing.T, d string) map[string]func(Model) Model {
 	}
 }
 
-// qaOverflow: windows that are currently wider than the terminal (bugs QA-5/6/7).
+// qaOverflow: windows that used to be wider than the terminal (bugs QA-5/6/7,
+// now fixed); TestQAFormerOverflowWindowsFit keeps them as regressions.
 var qaOverflow = map[string]string{
 	"item menu 40x10": "QA-5", "item menu 30x8": "QA-5", "item menu 20x5": "QA-5", "item menu 25x40": "QA-5",
 	"folder menu 40x10": "QA-5", "folder menu 30x8": "QA-5", "folder menu 20x5": "QA-5", "folder menu 25x40": "QA-5",
@@ -491,7 +492,7 @@ func TestQASmallTerminalsAllWindows(t *testing.T) {
 	}
 }
 
-func TestQAWindowsWiderThanTerminal(t *testing.T) {
+func TestQAFormerOverflowWindowsFit(t *testing.T) {
 	qaWSL(t)
 	d := mkTree(t)
 	qaZip(t, filepath.Join(d, "z ç.zip"))

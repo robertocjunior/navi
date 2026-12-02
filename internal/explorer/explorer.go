@@ -766,11 +766,6 @@ func doubleClickWindow() time.Duration {
 func (m *Model) remember(key string)         { m.lastClick, m.lastClickAt = key, m.now() }
 func (m Model) overTree(e tea.MouseMsg) bool { return e.X < m.sideWidth() }
 
-func (m Model) handleMouse(e tea.MouseMsg) Model {
-	m, _ = m.handleMouseCmd(e)
-	return m
-}
-
 // handleMouseCmd handles modal windows and the right button; everything else
 // goes to handleMouseBase.
 func (m Model) handleMouseCmd(e tea.MouseMsg) (Model, tea.Cmd) {

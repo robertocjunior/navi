@@ -203,7 +203,7 @@ func TestGitHubServiceSecurity(t *testing.T) {
 		name string
 		body []byte
 		link bool
-	}{{name: "navi", body: []byte("new")}})
+	}{{name: "navi", body: elfBody("new")}}) // valid ELF: only the checksum may fail
 
 	// 1. Bad checksum preserves existing binary
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -228,8 +228,8 @@ func TestGitHubServiceSecurity(t *testing.T) {
 		TagName:   "v0.3.0",
 		AssetName: "navi_linux_amd64.tar.gz",
 	}, nil)
-	if err == nil {
-		t.Fatal("expected checksum mismatch error")
+	if err == nil || err.Error() != i18n.T("update.err_checksum_mismatch") {
+		t.Fatalf("expected checksum mismatch error, got %v", err)
 	}
 	if data, _ := os.ReadFile(target); string(data) != "keep-original" {
 		t.Fatalf("binary modified on checksum failure: %q", data)

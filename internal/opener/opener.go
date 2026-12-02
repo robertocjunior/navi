@@ -40,10 +40,31 @@ var dangerousExt = map[string]bool{
 	".hta": true, ".cpl": true, ".jar": true, ".reg": true, ".appref-ms": true,
 	".application": true, ".msc": true, ".gadget": true, ".inf": true, ".scf": true,
 	".sct": true, ".chm": true, ".settingcontent-ms": true, ".library-ms": true,
+	// script interpreters commonly associated on developer machines
+	".py": true, ".pyw": true, ".pyz": true, ".pyzw": true, ".pyc": true, ".pyo": true,
+	".pl": true, ".rb": true, ".tcl": true, ".ws": true, ".ps1xml": true, ".psc1": true,
+	".psd1": true, ".pssc": true, ".cdxml": true, ".mshxml": true, ".msh": true, ".msh1": true,
+	".msh2": true, ".mshxml1": true, ".msh1xml": true, ".msh2xml": true,
+	// installers, packages and shortcuts
+	".appx": true, ".appxbundle": true, ".msix": true, ".msixbundle": true,
+	".appinstaller": true, ".mst": true, ".diagcab": true, ".vsix": true, ".xbap": true,
+	".website": true, ".application-ms": true, ".ins": true, ".isp": true, ".job": true,
+	// disk images (mounting bypasses Mark-of-the-Web) and remote sessions
+	".iso": true, ".img": true, ".vhd": true, ".vhdx": true, ".rdp": true,
+	// themes and search connectors (can leak NTLM credentials)
+	".theme": true, ".themepack": true, ".deskthemepack": true,
+	".search-ms": true, ".searchconnector-ms": true,
+	// Office add-ins and Access executables (macros without Protected View)
+	".xll": true, ".xlam": true, ".ppam": true, ".mde": true, ".accde": true, ".ade": true, ".adp": true,
+	// other handlers that run code
+	".hlp": true, ".mmc": true, ".shb": true, ".shs": true, ".vb": true, ".jnlp": true,
 }
 
 // IsDangerousOnWindows reports whether opening name on Windows would run code.
+// Trailing dots and spaces are stripped first because Win32 removes them from
+// file names ("a.exe." opens "a.exe").
 func IsDangerousOnWindows(name string) bool {
+	name = strings.TrimRight(name, ". ")
 	return dangerousExt[strings.ToLower(filepath.Ext(name))]
 }
 

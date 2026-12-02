@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-02
+
+Codename: **master_sword**.
+
+### Security
+- On WSL, many more file types that run code or trigger risky actions when opened by Windows are no longer handed to the Windows default app and open in the editor instead: Python and other scripts (`.py`, `.pyw`, `.pl`, `.rb`…), app packages and installers (`.appx`, `.msix`, `.appinstaller`, `.diagcab`…), disk images (`.iso`, `.img`, `.vhd`, `.vhdx`), `.rdp`, themes and search connectors (NTLM leaks), and Office add-ins (`.xll`, `.xlam`, `.ppam`). Trailing dots and spaces in the name (`a.exe.`) no longer bypass the check.
+- Copy, move between partitions and extraction into a new folder create everything through descriptors (`os.Root`): a destination folder swapped for a symbolic link while the operation runs (shared folder writable by others) can no longer redirect files or the final permission change elsewhere.
+- The update-check cache is read without following symbolic links and without blocking on FIFOs.
+
+### Fixed
+- Tests: expanded behavioral and security test coverage across `config`, `i18n`, `fileops`, `archive`, `explorer`, and `updater`; the updater checksum test now fails if checksum comparison is disabled; PowerShell NUL and config size-limit tests check specific errors; new tests cover cross-partition moves (`EXDEV`) and symlink-swap resistance.
+
 ## [1.2.0] - 2026-12-02
 
 Codename: **master_sword**.
@@ -142,6 +154,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[1.2.1]: https://github.com/robertocjunior/navi/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/robertocjunior/navi/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/robertocjunior/navi/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/robertocjunior/navi/compare/v1.0.0...v1.1.0

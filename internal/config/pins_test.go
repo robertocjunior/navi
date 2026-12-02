@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -61,10 +62,10 @@ func TestPinsLoadInvalidJSONAndSizeLimit(t *testing.T) {
 	}
 
 	big := filepath.Join(dir, "big.json")
-	if err := os.WriteFile(big, []byte(strings.Repeat(" ", maxPinsFile+10)), 0o600); err != nil {
+	if err := os.WriteFile(big, []byte(`{"pins":[]}`+strings.Repeat(" ", maxPinsFile+10)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadPins(big); err == nil {
-		t.Error("expected error on oversized pins file")
+	if _, err := LoadPins(big); !errors.Is(err, errFileTooLarge) {
+		t.Errorf("oversized pins file: got %v, want errFileTooLarge", err)
 	}
 }
