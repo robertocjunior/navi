@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-02
+
+Codename: **Link**.
+
+### Added
+- Resize the folder tree by dragging the vertical divider with the mouse. The new width applies to the current session only (`sidebar_width` in `config.json` stays the startup default); `Esc` cancels the drag and double-clicking the divider restores the configured width.
+
+### Fixed
+- On wide terminals (more than 150 columns) the divider follows the pointer while dragging; the 45-column cap now applies only to the configured width.
+- A drag whose button release was lost (released outside the window, or a window opened by a key mid-drag) no longer stays active: a key, a new left click or pointer movement with no button held ends it, so the next click acts normally instead of resizing the sidebar.
+
 ## [0.5.1] - 2026-12-02
 
 Codename: **Link**.
@@ -77,6 +88,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[0.6.0]: https://github.com/robertocjunior/navi/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/robertocjunior/navi/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/robertocjunior/navi/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/robertocjunior/navi/compare/v0.3.0...v0.4.0
