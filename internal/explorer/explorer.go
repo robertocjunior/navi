@@ -121,14 +121,14 @@ type Model struct {
 	updateTag     string // non-empty when a newer release is available
 	openReq       string // file to open (turned into a tea.Cmd by Update)
 
-	marked map[string]bool // marked items in the current folder (by name)
-	anchor int             // start of the Shift selection
-	clip     *clipboard    // copied/cut items
-	op       *op           // paste in progress
-	drag     *dragState    // mouse drag selection
-	sidePct  int           // session sidebar width override in percent (0 = use config)
-	sepDrag  *sepDragState // mouse drag resizing the sidebar divider
-	sepHover bool          // pointer is over the sidebar divider
+	marked   map[string]bool // marked items in the current folder (by name)
+	anchor   int             // start of the Shift selection
+	clip     *clipboard      // copied/cut items
+	op       *op             // paste in progress
+	drag     *dragState      // mouse drag selection
+	sidePct  int             // session sidebar width override in percent (0 = use config)
+	sepDrag  *sepDragState   // mouse drag resizing the sidebar divider
+	sepHover bool            // pointer is over the sidebar divider
 
 	menu     *ctxMenu      // context menu (right click)
 	rename   *renameState  // Rename dialog
@@ -193,15 +193,18 @@ func (m Model) sideWidth() int {
 	if w < hideSide || !cfg.ShowSidebar {
 		return 0
 	}
+	limit := w - hideSide/2
 	pct := m.sidePct
-	if pct <= 0 {
+	if pct <= 0 { // configured width: capped on wide screens
 		pct = cfg.SidebarWidth
+		if pct <= 0 {
+			pct = config.Defaults().SidebarWidth
+		}
+		limit = min(limit, max(45, 45*pct/30)) // at most 45 columns up to the default 30%
 	}
-	if pct <= 0 {
-		pct = config.Defaults().SidebarWidth
-	}
-	limit := max(45, 45*pct/30) // at most 45 columns up to the default 30%
-	return min(max(w*pct/100, 20), limit, w-hideSide/2)
+	// a width dragged by the user (m.sidePct) is not capped, so the divider
+	// follows the pointer on wide terminals
+	return min(max(w*pct/100, 20), limit)
 }
 
 // listWidth is the width of the contents pane.
@@ -231,6 +234,7 @@ func (m Model) ApplyConfig(cfg config.Config) Model {
 	m.showHidden = cfg.ShowHidden
 	m.tree.ShowHidden = cfg.ShowHidden
 	m.sidePct = 0
+	m.sepDrag = nil
 	switch cfg.SortBy {
 	case "size":
 		m.nav.sortBy = sortSize
@@ -470,10 +474,16 @@ func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 	if k.String() == "ctrl+q" {
 		return m, tea.Quit
 	}
-	if m.sepDrag != nil && k.String() == "esc" {
-		m.sidePct = m.sepDrag.startPct
+	if m.sepDrag != nil {
+		if k.String() == "esc" {
+			m.sidePct = m.sepDrag.startPct
+			m.sepDrag = nil
+			return m, nil
+		}
+		// any other key ends the drag keeping the current width, so a window
+		// opened by it (help, confirm, ...) cannot leave the drag stuck when it
+		// swallows the button release
 		m.sepDrag = nil
-		return m, nil
 	}
 	// modal windows capture the keyboard (including pasted text)
 	switch {
@@ -738,7 +748,11 @@ func (m Model) handleMouseCmd(e tea.MouseMsg) (Model, tea.Cmd) {
 		}
 	}
 	if m.sepDrag != nil {
-		return m.sepDragMouse(e)
+		var cmd tea.Cmd
+		var ok bool
+		if m, cmd, ok = m.sepDragMouse(e); ok {
+			return m, cmd
+		}
 	}
 	if nm, cmd, ok := m.extMouse(e); ok {
 		return nm, cmd
