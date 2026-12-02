@@ -9,7 +9,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/charmbracelet/x/ansi v0.10.1
 	github.com/lrstanley/bubblezone v1.0.0
-	golang.org/x/sys v0.36.0
+	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
 )
 
