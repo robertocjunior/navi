@@ -68,7 +68,7 @@
   "help.ctrl_click": "marks / unmarks the item",
   "help.delete": "deletes permanently (asks first)",
   "help.double_click": "enters the folder / opens the file",
-  "help.drag": "selects several items",
+  "help.drag": "selects items (on │: resizes sidebar)",
   "help.enter": "opens folder/file (list) · expands (tree)",
   "help.esc": "clears the selection · cancels a paste",
   "help.help": "opens / closes this help (also ?)",

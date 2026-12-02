@@ -75,6 +75,8 @@ func applyAccentStyles() {
 	topMenuBtnOpen = topMenuBtnOpen.Background(a)
 	iconStyle = iconStyle.Foreground(a)
 	paneTitleOn = paneTitleOn.Foreground(a)
+	sepHoverStyle = sepHoverStyle.Foreground(a)
+	sepDragStyle = sepDragStyle.Foreground(a)
 	popupStyle = popupStyle.BorderForeground(a)
 	popupTitle = popupTitle.Foreground(a)
 	menuHot = menuHot.Background(a)
@@ -121,9 +123,12 @@ type Model struct {
 
 	marked map[string]bool // marked items in the current folder (by name)
 	anchor int             // start of the Shift selection
-	clip   *clipboard      // copied/cut items
-	op     *op             // paste in progress
-	drag   *dragState      // mouse drag selection
+	clip     *clipboard    // copied/cut items
+	op       *op           // paste in progress
+	drag     *dragState    // mouse drag selection
+	sidePct  int           // session sidebar width override in percent (0 = use config)
+	sepDrag  *sepDragState // mouse drag resizing the sidebar divider
+	sepHover bool          // pointer is over the sidebar divider
 
 	menu     *ctxMenu      // context menu (right click)
 	rename   *renameState  // Rename dialog
@@ -188,7 +193,10 @@ func (m Model) sideWidth() int {
 	if w < hideSide || !cfg.ShowSidebar {
 		return 0
 	}
-	pct := cfg.SidebarWidth
+	pct := m.sidePct
+	if pct <= 0 {
+		pct = cfg.SidebarWidth
+	}
 	if pct <= 0 {
 		pct = config.Defaults().SidebarWidth
 	}
@@ -222,6 +230,7 @@ func (m Model) ApplyConfig(cfg config.Config) Model {
 	}
 	m.showHidden = cfg.ShowHidden
 	m.tree.ShowHidden = cfg.ShowHidden
+	m.sidePct = 0
 	switch cfg.SortBy {
 	case "size":
 		m.nav.sortBy = sortSize
@@ -422,6 +431,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		if m.sideWidth() == 0 {
 			m.focus = paneList
+			m.sepDrag = nil
+			m.sepHover = false
 		}
 		m.fix()
 	case tea.KeyMsg:
@@ -458,6 +469,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 	if k.String() == "ctrl+q" {
 		return m, tea.Quit
+	}
+	if m.sepDrag != nil && k.String() == "esc" {
+		m.sidePct = m.sepDrag.startPct
+		m.sepDrag = nil
+		return m, nil
 	}
 	// modal windows capture the keyboard (including pasted text)
 	switch {
@@ -721,6 +737,9 @@ func (m Model) handleMouseCmd(e tea.MouseMsg) (Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
+	if m.sepDrag != nil {
+		return m.sepDragMouse(e)
+	}
 	if nm, cmd, ok := m.extMouse(e); ok {
 		return nm, cmd
 	}
@@ -731,6 +750,18 @@ func (m Model) handleMouseCmd(e tea.MouseMsg) (Model, tea.Cmd) {
 	}
 	if isClick(e) && m.updateTag != "" && inZone(m.updateBadgeID(), e) {
 		return m, func() tea.Msg { return OpenUpdaterMsg{UseCached: true} }
+	}
+	if e.Action == tea.MouseActionMotion && e.Button == tea.MouseButtonNone && m.drag == nil {
+		m.sepHover = m.onSep(e)
+	}
+	if e.Button == tea.MouseButtonLeft && e.Action == tea.MouseActionPress {
+		if m.onSep(e) {
+			m.drag = nil
+			m.sepDrag = &sepDragState{startPct: m.sidePct}
+			m.sepHover = true
+			return m, nil
+		}
+		m.sepHover = false
 	}
 	if e.Button == tea.MouseButtonRight {
 		if e.Action == tea.MouseActionRelease {
@@ -1218,6 +1249,11 @@ func (m Model) View() string {
 	W, h := m.layoutW(), m.paneRows()
 	sw, lw := m.sideWidth(), m.listWidth()
 	sep := sepStyle.Render("│")
+	if m.sepDrag != nil {
+		sep = sepDragStyle.Render("┃")
+	} else if m.sepHover {
+		sep = sepHoverStyle.Render("│")
+	}
 
 	lines := make([]string, 0, h+5)
 	lines = append(lines, m.renderTopBar(), m.renderHeader())

@@ -68,7 +68,7 @@
   "help.ctrl_click": "marca / desmarca o item",
   "help.delete": "exclui permanentemente (pergunta antes)",
   "help.double_click": "entra na pasta / abre o arquivo",
-  "help.drag": "seleciona vários itens",
+  "help.drag": "seleciona itens (em │: redimensiona barra)",
   "help.enter": "abre pasta/arquivo (lista) · expande (árvore)",
   "help.esc": "limpa a seleção · cancela colagem",
   "help.help": "abre / fecha esta ajuda (também ?)",
