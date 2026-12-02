@@ -3,6 +3,7 @@ package explorer
 import (
 	"path/filepath"
 	"strings"
+	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -216,6 +217,75 @@ func helpColumn(lines [][2]string, w int, wrap bool) []string {
 	return b
 }
 
+// helpLineHeight is the number of rows helpColumn uses for one non-title line
+// when the key column is kw wide (no rendering involved).
+func helpLineHeight(l [2]string, kw, w int, wrap bool) int {
+	avail := w - lipgloss.Width(ui.Truncate(padRight(l[0], kw), w)) - 2
+	if wrap && avail >= 12 && lipgloss.Width(l[1]) > avail {
+		return len(wrapWords(l[1], avail))
+	}
+	return 1
+}
+
+// columnHeights returns, for every cut position i in 1..len-1, the heights of
+// the columns lines[:i] and lines[i:]. The key column width of a slice is its
+// widest key, so line heights are computed once per distinct key width and
+// combined with prefix sums: O(n * distinct widths) instead of re-rendering
+// both columns for every candidate cut.
+func columnHeights(lines [][2]string, w int, wrap bool) (left, right []int) {
+	n := len(lines)
+	prefMax, sufMax := make([]int, n+1), make([]int, n+1)
+	for i := 0; i < n; i++ {
+		prefMax[i+1] = max(prefMax[i], lipgloss.Width(lines[i][0]))
+	}
+	for i := n - 1; i >= 0; i-- {
+		sufMax[i] = max(sufMax[i+1], lipgloss.Width(lines[i][0]))
+	}
+	// pre[kw][i] = height of lines[:i] with key width kw (titles count 1, plus
+	// a separating blank row when they are not the first row of the column)
+	pre := map[int][]int{}
+	need := func(kw int) []int {
+		if p, ok := pre[kw]; ok {
+			return p
+		}
+		p := make([]int, n+1)
+		for i, l := range lines {
+			h := 1
+			if l[0] != "" {
+				h = helpLineHeight(l, kw, w, wrap)
+			}
+			p[i+1] = p[i] + h
+		}
+		pre[kw] = p
+		return p
+	}
+	titles := make([]int, n+1) // titles[i] = number of titles in lines[:i]
+	for i, l := range lines {
+		titles[i+1] = titles[i]
+		if l[0] == "" {
+			titles[i+1]++
+		}
+	}
+	height := func(from, to, kw int) int {
+		if from >= to {
+			return 0
+		}
+		p := need(kw)
+		h := p[to] - p[from]
+		t := titles[to] - titles[from]
+		if lines[from][0] == "" {
+			t-- // a title opening the column has no blank row before it
+		}
+		return h + t
+	}
+	left, right = make([]int, n), make([]int, n)
+	for i := 1; i < n; i++ {
+		left[i] = height(0, i, prefMax[i])
+		right[i] = height(i, n, sufMax[i])
+	}
+	return left, right
+}
+
 // twoColumns splits the help lines into two columns (breaking between sections
 // when possible) and returns the lines side by side.
 func twoColumns(lines [][2]string, inner int, wrap bool) []string {
@@ -223,8 +293,9 @@ func twoColumns(lines [][2]string, inner int, wrap bool) []string {
 	cw := (inner - gap) / 2
 	// cut point that balances the columns (preferably at the start of a section)
 	cut, best := len(lines)/2, -1
+	lh, rh := columnHeights(lines, cw, wrap)
 	for i := 1; i < len(lines); i++ {
-		cost := max(len(helpColumn(lines[:i], cw, wrap)), len(helpColumn(lines[i:], cw, wrap)))
+		cost := max(lh[i], rh[i])
 		if lines[i][0] != "" {
 			cost++ // cut in the middle of a section
 		}
@@ -251,6 +322,39 @@ func twoColumns(lines [][2]string, inner int, wrap bool) []string {
 // it doesn't fit in the height and there is room, it splits into two columns;
 // the Close button always stays visible.
 func (m Model) helpBox(maxW, maxH int) string {
+	key := helpCacheKey{maxW, maxH, i18n.Language(), string(ui.Accent), m.prefix}
+	helpCache.Lock()
+	if helpCache.ok && helpCache.key == key {
+		box := helpCache.box
+		helpCache.Unlock()
+		return box
+	}
+	helpCache.Unlock()
+	box := m.renderHelpBox(maxW, maxH)
+	helpCache.Lock()
+	helpCache.key, helpCache.box, helpCache.ok = key, box, true
+	helpCache.Unlock()
+	return box
+}
+
+// helpCacheKey holds everything the rendered help box depends on: the size,
+// the language, the accent color and the zone-ID prefix of the model. The help
+// text itself is static, so a frame with help open reuses the last render.
+type helpCacheKey struct {
+	w, h   int
+	lang   string
+	accent string
+	prefix string
+}
+
+var helpCache struct {
+	sync.Mutex
+	key helpCacheKey
+	box string
+	ok  bool
+}
+
+func (m Model) renderHelpBox(maxW, maxH int) string {
 	lines := allHelpLines()
 	inner := max(maxW-6, 10)  // borda (2) + padding (4)
 	bodyMax := max(maxH-6, 1) // border (2) + title and blank line (2) + blank line and button (2)

@@ -139,10 +139,18 @@ func (m Model) copyPathsToClipboard(paths []string, windows bool) (Model, tea.Cm
 	return m, func() tea.Msg {
 		out := make([]string, 0, len(cp))
 		for _, p := range cp {
+			// each path is checked on its own: a newline inside a name must not
+			// pass as the separator between two paths
+			if opener.HasUnsafeChars(p) {
+				return sysPathCopiedMsg{err: opener.ErrUnsafeText}
+			}
 			if windows {
 				w, err := s.WindowsPath(p)
 				if err != nil {
 					return sysPathCopiedMsg{err: err}
+				}
+				if opener.HasUnsafeChars(w) {
+					return sysPathCopiedMsg{err: opener.ErrUnsafeText}
 				}
 				out = append(out, w)
 			} else {
@@ -238,6 +246,7 @@ func sysErrText(err error) string {
 		{opener.ErrBadPath, "sys.err_bad_path"},
 		{opener.ErrNoTool, "sys.err_no_tool"},
 		{opener.ErrUnsafeWin, "sys.err_unsafe_windows"},
+		{opener.ErrUnsafeText, "sys.err_unsafe_text"},
 		{opener.ErrDangerous, "sys.err_dangerous"},
 		{opener.ErrNoPowerShell, "sys.err_no_powershell"},
 		{opener.ErrNoEditor, "sys.err_no_editor"},

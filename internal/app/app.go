@@ -63,10 +63,19 @@ func (m Model) updateSvc() updater.Service {
 	return updater.DefaultService(m.opts.Version)
 }
 
+// mouseModeCmd applies the mouse_hover setting live: all-motion tracking only
+// when it is on, cell-motion tracking otherwise.
+func mouseModeCmd(hover bool) tea.Cmd {
+	if hover {
+		return tea.EnableMouseAllMotion
+	}
+	return tea.EnableMouseCellMotion
+}
+
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{m.explorer.Init()}
-	if m.opts.CheckUpdates && m.opts.Version != "" && m.opts.Version != "dev" {
+	if m.opts.CheckUpdates && !updater.IsDevBuild(m.opts.Version) {
 		svc := m.updateSvc()
 		cachePath := m.opts.CachePath
 		cmds = append(cmds, func() tea.Msg {
@@ -92,8 +101,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		sm, cmd = m.settings.Update(msg)
 		next := sm.(settings.Model)
 		if next.Done() {
+			mouseChanged := false
 			if next.WasSaved() {
 				saved := next.Saved()
+				mouseChanged = saved.MouseHover != config.Get().MouseHover
 				config.Set(saved)
 				code := saved.Language
 				if code == "auto" {
@@ -104,6 +115,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.explorer = m.explorer.ApplyConfig(saved)
 			}
 			m.settings = nil
+			if mouseChanged {
+				return m, mouseModeCmd(config.Get().MouseHover)
+			}
 			return m, nil
 		}
 		m.settings = &next

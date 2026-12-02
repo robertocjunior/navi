@@ -13,6 +13,7 @@ type uiState int
 const (
 	stateChecking uiState = iota
 	stateUpToDate
+	stateDev // development build: updates are disabled
 	stateAvailable
 	stateInstalling
 	stateDone
@@ -61,12 +62,16 @@ type Model struct {
 // New creates an updater Model that checks for updates on Init.
 func New(currentVer, currentCode string, svc Service) Model {
 	ctx, cancel := context.WithCancel(context.Background())
+	state := stateChecking
+	if IsDevBuild(currentVer) {
+		state = stateDev // never check for, or offer, an update over a development build
+	}
 	return Model{
 		currentVer:  currentVer,
 		currentCode: currentCode,
 		svc:         svc,
 		prefix:      zone.NewPrefix(),
-		state:       stateChecking,
+		state:       state,
 		focusYes:    true,
 		focusRetry:  true,
 		ctx:         ctx,
@@ -78,6 +83,9 @@ func New(currentVer, currentCode string, svc Service) Model {
 // skipping the network check when rel is newer than currentVer.
 func NewWithRelease(currentVer, currentCode string, svc Service, rel Release) Model {
 	m := New(currentVer, currentCode, svc)
+	if m.state == stateDev {
+		return m
+	}
 	m.release = rel
 	if IsNewer(currentVer, rel.TagName) {
 		m.state = stateAvailable
@@ -256,7 +264,7 @@ func (m Model) handleKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.quit()
 		}
 
-	case stateUpToDate, stateDone:
+	case stateUpToDate, stateDone, stateDev:
 		switch k.String() {
 		case "enter", " ", "q", "Q":
 			return m.quit()
@@ -303,7 +311,7 @@ func (m Model) handleMouse(e tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if zone.Get(m.noID()).InBounds(e) {
 			return m.quit()
 		}
-	case stateUpToDate, stateDone:
+	case stateUpToDate, stateDone, stateDev:
 		if zone.Get(m.closeID()).InBounds(e) {
 			return m.quit()
 		}

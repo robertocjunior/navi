@@ -7,6 +7,8 @@ package explorer
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -42,14 +44,65 @@ func sysMsgHook(m Model, msg tea.Msg) (Model, tea.Cmd, bool) {
 	case sysPathCopiedMsg:
 		return m.handleSysPathCopied(r), nil, true
 	}
-	if s, ok := msg.(fmt.Stringer); ok && m.isBaseInputActive() {
-		switch s.String() {
-		case "?CSI[67 59 54 117]?", "?CSI[99 59 54 117]?", "?CSI[50 55 59 54 59 54 55 126]?", "?CSI[50 55 59 54 59 57 57 126]?":
+	if code, mods, ok := csiKey(msg); ok && m.isBaseInputActive() {
+		// Ctrl+Shift+C (CSI u or xterm modifyOtherKeys), upper or lower case
+		if (code == 'c' || code == 'C') && mods-1 == 5 {
 			nm, cmd := m.copyPathShortcut()
 			return nm, cmd, true
 		}
 	}
 	return m, nil, false
+}
+
+// csiKey decodes the unknown CSI sequences Bubble Tea reports for terminals
+// that use the CSI-u ("ESC [ code ; mods u") or xterm modifyOtherKeys
+// ("ESC [ 27 ; mods ; code ~") encodings. The message's String() lists the
+// sequence bytes in decimal, e.g. "?CSI[52 52 59 53 117]?" for "44;5u".
+func csiKey(msg tea.Msg) (code, mods int, ok bool) {
+	// Only genuine unknown-CSI messages: pasted text arrives as a tea.KeyMsg
+	// whose String() could spell the same characters.
+	if _, isKey := msg.(tea.KeyMsg); isKey {
+		return 0, 0, false
+	}
+	st, isStr := msg.(fmt.Stringer)
+	if !isStr {
+		return 0, 0, false
+	}
+	str := st.String()
+	if !strings.HasPrefix(str, "?CSI[") || !strings.HasSuffix(str, "]?") {
+		return 0, 0, false
+	}
+	var seq []byte
+	for _, f := range strings.Fields(str[len("?CSI[") : len(str)-2]) {
+		n, err := strconv.Atoi(f)
+		if err != nil || n < 0 || n > 255 {
+			return 0, 0, false
+		}
+		seq = append(seq, byte(n))
+	}
+	if len(seq) < 2 {
+		return 0, 0, false
+	}
+	final := seq[len(seq)-1]
+	params := strings.Split(string(seq[:len(seq)-1]), ";")
+	num := func(p string) (int, bool) {
+		if i := strings.IndexByte(p, ':'); i >= 0 {
+			p = p[:i]
+		}
+		n, err := strconv.Atoi(p)
+		return n, err == nil
+	}
+	switch {
+	case final == 'u' && len(params) >= 2:
+		c, ok1 := num(params[0])
+		md, ok2 := num(params[1])
+		return c, md, ok1 && ok2
+	case final == '~' && len(params) == 3 && params[0] == "27":
+		md, ok1 := num(params[1])
+		c, ok2 := num(params[2])
+		return c, md, ok1 && ok2
+	}
+	return 0, 0, false
 }
 
 func (m Model) isBaseInputActive() bool {

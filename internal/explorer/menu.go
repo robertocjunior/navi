@@ -91,6 +91,7 @@ func (m Model) menuBoxID() string       { return m.prefix + "menu" }
 //   - unfocused item, "..", or empty area → folder menu.
 func (m Model) rightClick(e tea.MouseMsg) Model {
 	m.menu = nil
+	m.fileMenuOpen = false // a context menu is not the File dropdown
 	m.drag = nil
 	row, ok := m.listRowAt(e)
 	if !ok {

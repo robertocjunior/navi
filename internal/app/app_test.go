@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,11 +88,13 @@ func TestResolveStart(t *testing.T) {
 }
 
 type fakeAppUpdater struct {
-	rel updater.Release
-	err error
+	rel   updater.Release
+	err   error
+	calls int
 }
 
 func (f *fakeAppUpdater) CheckLatest(context.Context) (updater.Release, error) {
+	f.calls++
 	return f.rel, f.err
 }
 
@@ -172,5 +175,34 @@ func TestInAppSettingsAndUpdateBadge(t *testing.T) {
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if cmd != nil || m.(Model).updater != nil {
 		t.Fatal("closing in-app updater should return to explorer without quitting")
+	}
+}
+
+func TestMouseModeCmdAppliesHoverLive(t *testing.T) {
+	if got := mouseModeCmd(true)(); fmt.Sprintf("%T", got) != fmt.Sprintf("%T", tea.EnableMouseAllMotion()) {
+		t.Errorf("hover on: %T", got)
+	}
+	if got := mouseModeCmd(false)(); fmt.Sprintf("%T", got) != fmt.Sprintf("%T", tea.EnableMouseCellMotion()) {
+		t.Errorf("hover off: %T", got)
+	}
+}
+
+func TestDevBuildNeverChecksForUpdates(t *testing.T) {
+	_ = i18n.Init(locales.FS, "", "en")
+	for _, v := range []string{"dev", "", "not-a-version"} {
+		svc := &fakeAppUpdater{rel: updater.Release{TagName: "v9.9.9"}}
+		m := NewWithOptions(t.TempDir(), Options{Version: v, CheckUpdates: true, UpdateSvc: svc})
+		if cmd := m.Init(); cmd != nil {
+			if batch, ok := cmd().(tea.BatchMsg); ok {
+				for _, c := range batch {
+					if c != nil {
+						_ = c()
+					}
+				}
+			}
+		}
+		if svc.calls != 0 {
+			t.Errorf("version %q: background check ran", v)
+		}
 	}
 }

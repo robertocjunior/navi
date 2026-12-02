@@ -24,7 +24,7 @@ invalid values fall back to the defaults below.
 | `double_click_ms` | `500` | 200–1000 | Double-click interval in milliseconds. |
 | `search_max_results` | `5000` | 100–50000 | Maximum number of search results. |
 | `mouse_hover` | `true` | boolean | Track pointer movement (menu highlighting). |
-| `check_updates` | `true` | boolean | Silently check GitHub Releases once a day on startup and show an update badge. |
+| `check_updates` | `true` | boolean | Silently check GitHub Releases at most once every 24 hours on startup and show an update badge. See [Update check](#update-check). |
 
 When `start_dir` is `last`, the last directory is stored in `~/.local/state/navi/last_dir`.
 
@@ -36,3 +36,15 @@ When `start_dir` is `last`, the last directory is stored in `~/.local/state/navi
 | `~/.config/navi/locales/` | Additional or overridden translations |
 | `~/.local/state/navi/last_dir` | Last directory (only with `start_dir = last`) |
 | `~/.local/state/navi/update_check.json` | Cached result of the daily background update check |
+
+## Update check
+
+When `check_updates` is `true`, navi makes one HTTPS request to `api.github.com`
+(`GET /repos/robertocjunior/navi/releases/latest`) on startup, at most once every 24 hours. The request carries
+`User-Agent: navi/<version>` and nothing else that identifies you; GitHub can see your IP address like for any web
+request. The result is cached in `~/.local/state/navi/update_check.json` (directory mode `0700`). If a check fails
+(offline, HTTP 403/429 rate limit), the failure is cached too and navi retries after about six hours, or when the
+`Retry-After` / `X-RateLimit-Reset` headers say so. Pre-releases are never offered to users running a stable version.
+
+Set `check_updates` to `false` (in `navi --config` or `config.json`) to disable the background check entirely.
+`navi --update` and **File → Check for updates** are explicit actions and always query GitHub.

@@ -15,12 +15,6 @@ import (
 	"github.com/robertocjunior/navi/internal/config"
 )
 
-func TestPsQuote(t *testing.T) {
-	if got := psQuote(`C:\a'b $x`); got != `'C:\a''b $x'` {
-		t.Errorf("psQuote = %s", got)
-	}
-}
-
 func TestEncodePS(t *testing.T) {
 	in := "Start-Process 'ação ü'"
 	b, err := base64.StdEncoding.DecodeString(encodePS(in))
@@ -105,10 +99,10 @@ func TestWSLPathIntegration(t *testing.T) {
 	win := strings.TrimRight(string(out), "\r\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := runPS(ctx, "if (Test-Path -LiteralPath "+psQuote(win)+") { exit 0 } else { exit 4 }"); err != nil {
+	if err := runPS(ctx, "if (Test-Path -LiteralPath $env:NAVI_TXT) { exit 0 } else { exit 4 }", win); err != nil {
 		t.Fatalf("PowerShell did not find the file via %q: %v", win, err)
 	}
-	if err := runPS(ctx, "exit 3"); err == nil {
+	if err := runPS(ctx, "exit 3", ""); err == nil {
 		t.Error("exit code != 0 should become an error")
 	}
 }

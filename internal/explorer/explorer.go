@@ -447,11 +447,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if nm, cmd, ok := m.extMsg(msg); ok {
 			return nm, cmd
 		}
-		if s, ok := msg.(fmt.Stringer); ok && m.isBaseInputActive() {
-			switch s.String() {
-			case "?CSI[44 59 53 117]?", "?CSI[50 55 59 53 59 52 52 126]?":
-				return m, func() tea.Msg { return OpenSettingsMsg{} }
-			}
+		// Ctrl+, in CSI-u / modifyOtherKeys encodings
+		if code, mods, ok := csiKey(msg); ok && m.isBaseInputActive() && code == ',' && (mods-1)&4 != 0 {
+			return m, func() tea.Msg { return OpenSettingsMsg{} }
 		}
 	}
 	return m, nil

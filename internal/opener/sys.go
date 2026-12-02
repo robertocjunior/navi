@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Kind is the kind of environment navi is running in.
@@ -257,7 +259,9 @@ func (l Launch) Command() *exec.Cmd {
 }
 
 var (
-	ErrBadPath     = errors.New("invalid path")
+	ErrBadPath = errors.New("invalid path")
+	// ErrUnsafeText: the text has control or bidi characters and is not copied.
+	ErrUnsafeText  = errors.New("text contains control characters")
 	ErrNoTool      = errors.New("no program available for this action")
 	ErrNoClipboard = errors.New("no clipboard tool found (install wl-copy or xclip)")
 	ErrUnsafeWin   = errors.New("the path has characters that cannot be passed safely to Windows")
@@ -282,6 +286,36 @@ func hasControl(s string) bool {
 		}
 	}
 	return false
+}
+
+// HasUnsafeChars reports whether s contains characters that must not be placed
+// on the clipboard or passed through a command line: invalid UTF-8, C0 and C1
+// controls, DEL, line/paragraph separators and every Unicode format character
+// (Cf: zero-width characters, BOM, bidirectional controls). A pasted path with
+// such characters could run commands or visually spoof another path.
+func HasUnsafeChars(s string) bool {
+	if !utf8.ValidString(s) {
+		return true
+	}
+	for _, r := range s {
+		// ZWNJ/ZWJ (U+200C/U+200D) are format characters but are required by
+		// composed emoji and some scripts; they are harmless and ui.Sanitize
+		// keeps them too.
+		if r == 0x200c || r == 0x200d {
+			continue
+		}
+		if r < 0x20 || r >= 0x7f && r <= 0x9f || r == 0x2028 || r == 0x2029 || unicode.Is(unicode.Cf, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasSmartQuote reports whether s contains a Unicode typographic single quote
+// (U+2018..U+201B). Windows programs and PowerShell treat them like ASCII
+// single quotes, so such paths are not handed to explorer.exe's own parser.
+func hasSmartQuote(s string) bool {
+	return strings.ContainsAny(s, "\u2018\u2019\u201a\u201b")
 }
 
 // safeForWT: wt.exe uses ";" to separate subcommands, WSL interop escapes
@@ -388,7 +422,7 @@ func (s Sys) FileManager(path string, isDir bool) (Launch, error) {
 		// adds no quotes without a space): the path is used only when it is
 		// unambiguous.
 		if s.wslPath != nil {
-			if win, err := s.wslPath(path); err == nil && win != "" && !hasControl(win) && !strings.ContainsAny(win, `,;"`) {
+			if win, err := s.wslPath(path); err == nil && win != "" && !hasControl(win) && !strings.ContainsAny(win, `,;"`) && !hasSmartQuote(win) {
 				if isDir {
 					return Launch{Path: s.Explorer, Args: []string{win}, Dir: dir}, nil
 				}
@@ -437,7 +471,15 @@ func (s Sys) WindowsPath(path string) (string, error) {
 
 // SetClipboard writes text to the system clipboard (Windows clipboard on WSL,
 // or wl-copy / xclip / xsel on Linux GUI).
+//
+// Text with control or bidi characters is refused with ErrUnsafeText; newline
+// is accepted only as the separator between plain lines (several paths).
 func (s Sys) SetClipboard(ctx context.Context, text string) error {
+	for _, line := range strings.Split(text, "\n") {
+		if HasUnsafeChars(line) {
+			return ErrUnsafeText
+		}
+	}
 	if s.Kind == KindWSL {
 		return SetWindowsClipboard(ctx, text)
 	}

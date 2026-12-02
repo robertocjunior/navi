@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>navi — Terminal file manager for Linux and WSL</title>
   <meta name="description" content="A terminal file manager for Linux and WSL with full mouse support and familiar desktop conventions. Single static binary, no runtime dependencies.">
   <style>
@@ -1403,7 +1404,7 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
       }
 
       function setCookie(name, val) {
-        document.cookie = name + "=" + encodeURIComponent(val) + "; path=/; max-age=31536000; SameSite=Lax";
+        document.cookie = name + "=" + encodeURIComponent(val) + "; path=/; max-age=31536000; SameSite=Lax; Secure";
       }
 
       var initialLang = getCookie("navi_lang");
@@ -1449,35 +1450,35 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
 
       // Interactive TUI preview
       var dirs = {
-        "/home/roberto/projects": {
+        "/home/alex/projects": {
           name: "projects",
-          parent: "/home/roberto",
+          parent: "/home/alex",
           crumbs: [
-            { label: "/", path: "/home/roberto/projects" },
-            { label: "home", path: "/home/roberto/projects" },
-            { label: "roberto", path: "/home/roberto" },
-            { label: "projects", path: "/home/roberto/projects" }
+            { label: "/", path: "/home/alex/projects" },
+            { label: "home", path: "/home/alex/projects" },
+            { label: "alex", path: "/home/alex" },
+            { label: "projects", path: "/home/alex/projects" }
           ],
           folderCount: 2,
           fileCount: 3,
           entries: [
             { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
-            { name: "docs/", dir: true, target: "/home/roberto/projects/docs", size: "", date: "2026-12-01 09:43", perm: "drwxr-xr-x" },
-            { name: "src/", dir: true, target: "/home/roberto/projects/src", size: "", date: "2026-12-01 09:40", perm: "drwxr-xr-x" },
+            { name: "docs/", dir: true, target: "/home/alex/projects/docs", size: "", date: "2026-12-01 09:43", perm: "drwxr-xr-x" },
+            { name: "src/", dir: true, target: "/home/alex/projects/src", size: "", date: "2026-12-01 09:40", perm: "drwxr-xr-x" },
             { name: "go.mod", dir: false, size: "1.0 KB", date: "2026-12-01 10:42", perm: "-rw-r--r--" },
             { name: "main.go", dir: false, size: "642 B", date: "2026-12-01 10:11", perm: "-rw-r--r--" },
             { name: "README.md", dir: false, size: "2.1 KB", date: "2026-12-01 10:45", perm: "-rw-r--r--" }
           ]
         },
-        "/home/roberto/projects/docs": {
+        "/home/alex/projects/docs": {
           name: "docs",
-          parent: "/home/roberto/projects",
+          parent: "/home/alex/projects",
           crumbs: [
-            { label: "/", path: "/home/roberto/projects" },
-            { label: "home", path: "/home/roberto/projects" },
-            { label: "roberto", path: "/home/roberto" },
-            { label: "projects", path: "/home/roberto/projects" },
-            { label: "docs", path: "/home/roberto/projects/docs" }
+            { label: "/", path: "/home/alex/projects" },
+            { label: "home", path: "/home/alex/projects" },
+            { label: "alex", path: "/home/alex" },
+            { label: "projects", path: "/home/alex/projects" },
+            { label: "docs", path: "/home/alex/projects/docs" }
           ],
           folderCount: 0,
           fileCount: 3,
@@ -1488,15 +1489,15 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
             { name: "RELEASING.md", dir: false, size: "7.4 KB", date: "2026-12-01 14:56", perm: "-rw-r--r--" }
           ]
         },
-        "/home/roberto/projects/src": {
+        "/home/alex/projects/src": {
           name: "src",
-          parent: "/home/roberto/projects",
+          parent: "/home/alex/projects",
           crumbs: [
-            { label: "/", path: "/home/roberto/projects" },
-            { label: "home", path: "/home/roberto/projects" },
-            { label: "roberto", path: "/home/roberto" },
-            { label: "projects", path: "/home/roberto/projects" },
-            { label: "src", path: "/home/roberto/projects/src" }
+            { label: "/", path: "/home/alex/projects" },
+            { label: "home", path: "/home/alex/projects" },
+            { label: "alex", path: "/home/alex" },
+            { label: "projects", path: "/home/alex/projects" },
+            { label: "src", path: "/home/alex/projects/src" }
           ],
           folderCount: 0,
           fileCount: 3,
@@ -1507,19 +1508,19 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
             { name: "help.go", dir: false, size: "9.2 KB", date: "2026-12-01 14:38", perm: "-rw-r--r--" }
           ]
         },
-        "/home/roberto": {
-          name: "roberto",
-          parent: "/home/roberto",
+        "/home/alex": {
+          name: "alex",
+          parent: "/home/alex",
           crumbs: [
-            { label: "/", path: "/home/roberto/projects" },
-            { label: "home", path: "/home/roberto/projects" },
-            { label: "roberto", path: "/home/roberto" }
+            { label: "/", path: "/home/alex/projects" },
+            { label: "home", path: "/home/alex/projects" },
+            { label: "alex", path: "/home/alex" }
           ],
           folderCount: 1,
           fileCount: 0,
           entries: [
             { name: "..", dir: true, parent: true, size: "", date: "", perm: "" },
-            { name: "projects/", dir: true, target: "/home/roberto/projects", size: "", date: "2026-12-01 10:45", perm: "drwxr-xr-x" }
+            { name: "projects/", dir: true, target: "/home/alex/projects", size: "", date: "2026-12-01 10:45", perm: "drwxr-xr-x" }
           ]
         }
       };
@@ -1527,16 +1528,16 @@ gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi</pre>
       var treeNodes = [
         { label: "▾ /", indent: 0, path: null },
         { label: "▾ home", indent: 1, path: null },
-        { label: "▾ roberto", indent: 2, path: "/home/roberto" },
-        { label: "▾ projects", indent: 3, path: "/home/roberto/projects" },
-        { label: "▸ docs", indent: 4, path: "/home/roberto/projects/docs" },
-        { label: "▸ src", indent: 4, path: "/home/roberto/projects/src" }
+        { label: "▾ alex", indent: 2, path: "/home/alex" },
+        { label: "▾ projects", indent: 3, path: "/home/alex/projects" },
+        { label: "▸ docs", indent: 4, path: "/home/alex/projects/docs" },
+        { label: "▸ src", indent: 4, path: "/home/alex/projects/src" }
       ];
 
       var state = {
-        cwd: "/home/roberto/projects",
+        cwd: "/home/alex/projects",
         selected: 3,
-        history: ["/home/roberto/projects"],
+        history: ["/home/alex/projects"],
         histIdx: 0,
         helpOpen: false
       };

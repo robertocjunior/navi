@@ -43,7 +43,7 @@ var (
 
 // ---------- query ----------
 
-// fold lowercases the text and strips accents ("Relatório" → "relatorio").
+// fold lowercases the text and strips accents ("Café" → "cafe").
 func fold(s string) string {
 	d := norm.NFD.String(strings.ToLower(s))
 	var b strings.Builder

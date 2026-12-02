@@ -59,14 +59,44 @@ var (
 	ErrInline = errors.New("interactive command cannot be detached")
 )
 
-// psQuote wraps s in PowerShell single quotes (literal, no expansion).
-func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+// Untrusted text (file names, paths) is never embedded in a PowerShell script:
+// PowerShell treats the Unicode quotes U+2018..U+201B like ASCII single quotes,
+// so escaping cannot be relied upon. The text travels in an environment
+// variable (WSLENV carries it to Windows as UTF-16) and the script only reads
+// $env:NAVI_TXT. This also works in PowerShell's ConstrainedLanguage mode,
+// where .NET method calls (e.g. base64 decoding) are blocked by policy.
+const (
+	psTextVar = "NAVI_TXT"
 
-// psScript builds the script that opens winPath with the associated app and
-// exits with code 0 on success and 1 if Windows cannot open it.
-func psScript(winPath string) string {
-	return "$ErrorActionPreference='Stop'; try { Start-Process -FilePath " + psQuote(winPath) +
+	// psOpenScript opens $env:NAVI_TXT with the associated app and exits with
+	// code 0 on success and 1 if Windows cannot open it.
+	psOpenScript = "$ErrorActionPreference='Stop'; try { Start-Process -FilePath $env:" + psTextVar +
 		" ; exit 0 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+
+	psClipboardScript = "$ErrorActionPreference='Stop'; Set-Clipboard -Value $env:" + psTextVar
+)
+
+// psEnv returns env with text exported to PowerShell as NAVI_TXT.
+func psEnv(env []string, text string) []string {
+	out := make([]string, 0, len(env)+2)
+	wslenv := psTextVar
+	for _, kv := range env {
+		switch {
+		case strings.HasPrefix(kv, psTextVar+"="):
+		case strings.HasPrefix(kv, "WSLENV="):
+			// drop any inherited entry for our variable (NAVI_TXT, NAVI_TXT/p, ...)
+			// so the value is neither duplicated nor path-translated
+			for _, ent := range strings.Split(strings.TrimPrefix(kv, "WSLENV="), ":") {
+				name, _, _ := strings.Cut(ent, "/")
+				if ent != "" && name != psTextVar {
+					wslenv += ":" + ent
+				}
+			}
+		default:
+			out = append(out, kv)
+		}
+	}
+	return append(out, "WSLENV="+wslenv, psTextVar+"="+text)
 }
 
 // encodePS encodes the script for -EncodedCommand (UTF-16LE + base64), which
@@ -114,17 +144,22 @@ func OpenOnWindows(ctx context.Context, path string) error {
 	}
 	winPath := strings.TrimRight(string(out), "\r\n")
 
-	return runPS(ctx, psScript(winPath))
+	return runPS(ctx, psOpenScript, winPath)
 }
 
-// runPS runs script in Windows PowerShell; error if the exit code != 0.
-func runPS(ctx context.Context, script string) error {
+// runPS runs script in Windows PowerShell; error if the exit code != 0. text
+// (may be empty) is exposed to the script as $env:NAVI_TXT.
+func runPS(ctx context.Context, script, text string) error {
+	if strings.ContainsRune(text, 0) {
+		return ErrBadPath
+	}
 	ps, err := powershell()
 	if err != nil {
 		return err
 	}
 	cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
 		"-EncodedCommand", encodePS(script))
+	cmd.Env = psEnv(os.Environ(), text)
 	cmd.Dir = "/mnt/c" // avoids the UNC warning when the cwd is on the Linux FS
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -189,5 +224,5 @@ func fieldsCommand(line, path string) *exec.Cmd {
 
 // SetWindowsClipboard puts text on the Windows clipboard (WSL).
 func SetWindowsClipboard(ctx context.Context, text string) error {
-	return runPS(ctx, "Set-Clipboard -Value "+psQuote(text))
+	return runPS(ctx, psClipboardScript, text)
 }

@@ -112,7 +112,7 @@ func makeTarGz(t *testing.T, entries []struct {
 }
 
 func TestGitHubServiceEndToEnd(t *testing.T) {
-	newBin := []byte("#!/bin/sh\necho navi v0.3.0\n")
+	newBin := append(append([]byte{}, elfMagic...), []byte("fake-elf-body")...)
 	tarball := makeTarGz(t, []struct {
 		name string
 		body []byte
@@ -133,13 +133,13 @@ func TestGitHubServiceEndToEnd(t *testing.T) {
 				"name":     "navi v0.3.0 (Link)",
 				"html_url": srv.URL + "/releases/v0.3.0",
 				"assets": []map[string]any{
-					{"name": "navi_linux_amd64.tar.gz", "browser_download_url": srv.URL + "/dl/navi.tar.gz"},
-					{"name": "checksums.txt", "browser_download_url": srv.URL + "/dl/checksums.txt"},
+					{"name": "navi_linux_amd64.tar.gz", "browser_download_url": "https://evil.example.com/ignored"},
+					{"name": "checksums.txt", "browser_download_url": "https://evil.example.com/ignored"},
 				},
 			})
-		case "/dl/navi.tar.gz":
+		case "/dl/v0.3.0/navi_linux_amd64.tar.gz":
 			_, _ = w.Write(tarball)
-		case "/dl/checksums.txt":
+		case "/dl/v0.3.0/checksums.txt":
 			_, _ = w.Write([]byte(checksumTxt))
 		default:
 			http.NotFound(w, r)
@@ -153,13 +153,13 @@ func TestGitHubServiceEndToEnd(t *testing.T) {
 	}
 
 	svc := &GitHubService{
-		Repo:                 "robertocjunior/navi",
-		APIBase:              srv.URL,
-		GOOS:                 "linux",
-		GOARCH:               "amd64",
-		ExecPath:             func() (string, error) { return target, nil },
-		AllowInsecureForTest: true,
+		Repo:     "robertocjunior/navi",
+		APIBase:  srv.URL,
+		GOOS:     "linux",
+		GOARCH:   "amd64",
+		ExecPath: func() (string, error) { return target, nil },
 	}
+	svc.useTestServer(srv.URL + "/dl")
 
 	rel, err := svc.CheckLatest(context.Background())
 	if err != nil {
@@ -208,9 +208,9 @@ func TestGitHubServiceSecurity(t *testing.T) {
 	// 1. Bad checksum preserves existing binary
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/dl/navi.tar.gz":
+		case "/dl/v0.3.0/navi_linux_amd64.tar.gz":
 			_, _ = w.Write(tarball)
-		case "/dl/checksums.txt":
+		case "/dl/v0.3.0/checksums.txt":
 			_, _ = w.Write([]byte(strings.Repeat("0", 64) + "  navi_linux_amd64.tar.gz\n"))
 		}
 	}))
@@ -219,16 +219,14 @@ func TestGitHubServiceSecurity(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "navi")
 	_ = os.WriteFile(target, []byte("keep-original"), 0o755)
 	svc := &GitHubService{
-		GOOS:                 "linux",
-		GOARCH:               "amd64",
-		ExecPath:             func() (string, error) { return target, nil },
-		AllowInsecureForTest: true,
+		GOOS:     "linux",
+		GOARCH:   "amd64",
+		ExecPath: func() (string, error) { return target, nil },
 	}
+	svc.useTestServer(srv.URL + "/dl")
 	_, err := svc.DownloadAndInstall(context.Background(), Release{
-		TagName:     "v0.3.0",
-		AssetName:   "navi_linux_amd64.tar.gz",
-		AssetURL:    srv.URL + "/dl/navi.tar.gz",
-		ChecksumURL: srv.URL + "/dl/checksums.txt",
+		TagName:   "v0.3.0",
+		AssetName: "navi_linux_amd64.tar.gz",
 	}, nil)
 	if err == nil {
 		t.Fatal("expected checksum mismatch error")
@@ -237,17 +235,20 @@ func TestGitHubServiceSecurity(t *testing.T) {
 		t.Fatalf("binary modified on checksum failure: %q", data)
 	}
 
-	// 2. Untrusted URL rejected when AllowInsecureForTest is false
+	// 2. Untrusted URLs rejected by the strict validators
 	strict := DefaultService("v0.2.0")
 	strict.GOOS, strict.GOARCH = "linux", "amd64"
-	if err := strict.validateURL("http://github.com/a/b"); err == nil {
+	if err := strict.validateAssetURL("http://github.com/robertocjunior/navi/releases/download/v0.3.0/checksums.txt"); err == nil {
 		t.Error("expected http URL to be rejected")
 	}
-	if err := strict.validateURL("https://evil.example.com/navi.tar.gz"); err == nil {
+	if err := strict.validateAssetURL("https://evil.example.com/navi.tar.gz"); err == nil {
 		t.Error("expected untrusted host to be rejected")
 	}
-	if err := strict.validateURL("https://objects.githubusercontent.com/some/asset"); err != nil {
-		t.Errorf("expected trusted host to pass, got %v", err)
+	if err := strict.validateAssetURL("https://objects.githubusercontent.com/some/asset"); err == nil {
+		t.Error("CDN hosts must not be accepted as initial URLs")
+	}
+	if err := strict.validateRedirect("https://objects.githubusercontent.com/some/asset"); err != nil {
+		t.Errorf("expected CDN redirect to pass, got %v", err)
 	}
 
 	// 3. Symlink-only or missing navi binary in tar.gz rejected

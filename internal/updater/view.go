@@ -64,6 +64,16 @@ func (m Model) render() string {
 			mutedStyle.Render(ui.Truncate(i18n.T("update.hints_close"), innerW)),
 		)
 
+	case stateDev:
+		lines = append(lines,
+			warnStyle.Render(wrapText(i18n.T("update.dev_build"), innerW)),
+			"",
+			m.kvLine(i18n.T("update.current"), cur, innerW),
+			"",
+			m.rightButtons(innerW, zone.Mark(m.closeID(), ui.Button.Render(i18n.T("update.close")))),
+			mutedStyle.Render(ui.Truncate(i18n.T("update.hints_close"), innerW)),
+		)
+
 	case stateAvailable:
 		yesStyle, noStyle := btnNeutral, btnNeutral
 		if m.focusYes {

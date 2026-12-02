@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-02
+
+Codename: **Link**.
+
+### Fixed
+- The help window responds immediately to clicks: its layout is cached instead of being recomputed for every mouse movement (the Close button appeared unresponsive while pointer events queued up).
+- `Ctrl+,` (settings) and `Ctrl+Shift+C` (copy path) work in terminals that use the CSI-u keyboard protocol (kitty, WezTerm, foot).
+- Network errors in the updater are shown as short, translated messages.
+- Development builds no longer offer to replace themselves with a release.
+- The **File** button is no longer highlighted after its menu closes.
+- Changing `mouse_hover` in the settings applies immediately.
+
+### Security
+- Windows PowerShell never receives file names inside the script (Unicode quote injection); text travels in an environment variable.
+- The updater only downloads from the project's own release URLs (tag validated, URLs rebuilt), verifies the extracted binary is an ELF executable, preserves permissions and uses per-phase timeouts.
+- Update check cache: future-dated entries are ignored, the file is size-limited, failures are cached (about six hours or per `Retry-After`) and the state directory is kept at mode `0700`.
+- Strict SemVer parsing and precedence; pre-releases are never offered to stable versions.
+- Copy path refuses paths with control or bidirectional characters.
+- Release workflow: validated tag and codename, separate test and release jobs with least-privilege permissions, actions pinned to commit SHAs, Dependabot for GitHub Actions, pre-release tags published as pre-releases.
+
 ## [0.5.0] - 2026-12-01
 
 Codename: **Link**.
@@ -57,6 +77,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[0.5.1]: https://github.com/robertocjunior/navi/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/robertocjunior/navi/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/robertocjunior/navi/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/robertocjunior/navi/compare/v0.2.0...v0.3.0

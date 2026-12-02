@@ -21,7 +21,7 @@ The project follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`v0.2.0`): new features in a backwards-compatible manner.
 - `PATCH` (`v0.1.1`): backwards-compatible bug fixes.
 
-Tags must use the `vX.Y.Z` format. Any tag matching `v*` (including pre-releases such as `v0.2.0-rc.1`) triggers [release.yml](../.github/workflows/release.yml) and will be published as a normal release unless the workflow is updated to mark pre-releases.
+Tags must use the `vX.Y.Z` format. Any tag matching `vX.Y.Z` or `vX.Y.Z-<suffix>` triggers [release.yml](../.github/workflows/release.yml); tags with a suffix (for example `v0.2.0-rc.1`) are published as pre-releases and are never offered to users of stable versions by `navi --update`. Other tag formats are rejected by the workflow.
 
 The release version and optional codename are injected at build time via `-ldflags` into `main.go` (`version = "dev"`, `codename = ""`). Local builds without ldflags report `navi dev` on `navi --version`. `release.yml` resolves the codename from an explicit `Codename: <Name>` line in the annotated tag first and otherwise falls back automatically to the major series table in [ROADMAP.md](ROADMAP.md) (so `navi --version` prints `navi vX.Y.Z (<Name>)` and the GitHub Release title includes `(<Name>)`).
 
@@ -58,7 +58,7 @@ Each release includes four assets:
 - `install.sh`
 - `checksums.txt` (SHA-256 hashes of the two tarballs and `install.sh`)
 
-Release notes combine the installation command, the attestation verification command, and GitHub's auto-generated notes (`gh release create ... --generate-notes`). Every asset in `dist/` receives a signed Sigstore/SLSA provenance attestation via `actions/attest-build-provenance@v2`.
+Release notes combine the installation command, the attestation verification command, and GitHub's auto-generated notes (`gh release create ... --generate-notes`). Every asset in `dist/` receives a signed Sigstore/SLSA provenance attestation via `actions/attest-build-provenance` (pinned to a commit SHA).
 
 ## 5. Verifying a release
 

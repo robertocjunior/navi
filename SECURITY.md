@@ -28,7 +28,15 @@ archives and Windows drives mounted under WSL. The following protections are in 
   verified.
 - **External programs**: arguments are passed without a shell, paths are absolute, characters
   unsafe for `cmd.exe` and `wt.exe` are rejected, and Windows executables are never launched by
-  double-click.
+  double-click. Text handed to Windows PowerShell (file names, clipboard content) is never placed
+  in the script: it travels in an environment variable, so quote characters (including the Unicode
+  quotes U+2018 to U+201B) cannot break out of a literal.
+- **Copy path**: paths containing control, invisible or bidirectional characters are refused, so a
+  pasted path cannot execute commands or spoof another path.
+- **Updater**: only
+  `https://github.com/robertocjunior/navi/releases/download/<tag>/<asset>` URLs, rebuilt from a
+  validated tag, are downloaded (redirects are limited to GitHub hosts); the archive is hashed while
+  it is written, the extracted binary must be a Linux executable, and the replacement is atomic.
 
 ## Release integrity
 
@@ -38,3 +46,24 @@ Sigstore by the release workflow:
 ```sh
 gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi
 ```
+
+### What `navi --update` does and does not protect against
+
+`navi --update` (and the in-app updater) downloads the archive and `checksums.txt` from the same
+release over HTTPS and verifies the SHA-256 before installing. This protects against corruption and
+against tampering in transit. It does **not** protect against a compromised release or a compromised
+maintainer token, because the checksum comes from the same place as the archive. navi does not
+implement signature verification of its own.
+
+To verify a release independently, check its build provenance attestation (signed through Sigstore by
+the release workflow):
+
+```sh
+gh attestation verify navi_linux_amd64.tar.gz -R robertocjunior/navi
+```
+
+### Update check privacy
+
+The background update check sends one HTTPS request to `api.github.com` with the header
+`User-Agent: navi/<version>`, at most once every 24 hours; GitHub sees your IP address. Set
+`check_updates` to `false` to disable it. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#update-check).

@@ -28,6 +28,7 @@
   "sys.editor_error": "Editor error: {error}",
   "sys.err_bad_path": "invalid path",
   "sys.err_no_tool": "no program available for this action",
+  "sys.err_unsafe_text": "the path has control or invisible characters",
   "sys.err_unsafe_windows": "the path has characters that cannot be passed safely to Windows",
   "sys.err_dangerous": "Windows executable type, not opened for safety",
   "sys.err_no_powershell": "powershell.exe not found",

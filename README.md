@@ -54,6 +54,15 @@ navi --update    # check for and install updates
 navi --version
 ```
 
+### Update check and privacy
+
+On startup navi checks for a new release, at most once every 24 hours. The check is a single HTTPS request to
+`api.github.com` (`GET /repos/robertocjunior/navi/releases/latest`) with the header `User-Agent: navi/<version>`; no
+other data is sent. GitHub can see your IP address, as with any web request. If the check fails (offline, rate limit),
+navi waits about six hours before trying again. To disable it, set `check_updates` to `false` in the settings panel
+(`navi --config`) or in `~/.config/navi/config.json`. `navi --update` and **File → Check for updates** always query
+GitHub, since you ask for them explicitly.
+
 Press **F1** inside navi for the complete list of shortcuts.
 
 ## Features
