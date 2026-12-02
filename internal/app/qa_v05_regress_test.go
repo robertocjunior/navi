@@ -31,22 +31,27 @@ func TestQAV05SaveTogglesMouseHoverLive(t *testing.T) {
 			want = all
 		}
 		found := false
-		for k := 0; k < 45 && !found; k++ {
-			c := config.Defaults()
-			c.MouseHover = start
-			config.Set(c)
-			var m tea.Model = NewWithOptions(t.TempDir(), Options{ConfigPath: filepath.Join(t.TempDir(), "c.json"), Version: "dev"})
-			m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-			m, _ = m.Update(explorer.OpenSettingsMsg{})
-			for i := 0; i < k; i++ {
-				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
-			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" ")})
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			if cmd != nil {
-				if msg := cmd(); msg != nil && fmt.Sprintf("%T", msg) == want {
-					found = config.Get().MouseHover == !start
+		for tab := 0; tab < 4 && !found; tab++ {
+			for k := 0; k < 12 && !found; k++ {
+				c := config.Defaults()
+				c.MouseHover = start
+				config.Set(c)
+				var m tea.Model = NewWithOptions(t.TempDir(), Options{ConfigPath: filepath.Join(t.TempDir(), "c.json"), Version: "dev"})
+				m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+				m, _ = m.Update(explorer.OpenSettingsMsg{})
+				for tIdx := 0; tIdx < tab; tIdx++ {
+					m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+				}
+				for i := 0; i < k; i++ {
+					m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+				}
+				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" ")})
+				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+				m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				if cmd != nil {
+					if msg := cmd(); msg != nil && fmt.Sprintf("%T", msg) == want {
+						found = config.Get().MouseHover == !start
+					}
 				}
 			}
 		}

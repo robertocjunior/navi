@@ -1,8 +1,9 @@
-// Package settings is the full-screen settings panel opened by `navi --config`.
+// Package settings is the full-screen settings panel opened by `navi --config`
+// or from the in-app menu.
 //
-// It edits every field of config.Config, grouped in sections, and writes the
+// It edits every field of config.Config, organized in tabs, and writes the
 // file with config.Save. It is fully keyboard-driven and mouse-clickable
-// (bubblezone). Changing the language previews the panel in that language.
+// (bubblezone). Changing the language or accent color previews them live.
 package settings
 
 import (
@@ -18,7 +19,7 @@ import (
 	"github.com/robertocjunior/navi/internal/i18n"
 )
 
-// Buttons at the bottom of the panel, focusable after the last field.
+// Buttons at the bottom of the panel, focusable after the last field of the active tab.
 const (
 	btnSave = iota
 	btnReset
@@ -47,13 +48,15 @@ type Model struct {
 	saved config.Config // values on disk (to detect unsaved changes)
 	bufs  map[string]string
 
-	focus  int // field index, or len(fields)+button
-	scroll int // first visible body line
+	activeTab tabID
+	focus     int // local index in active tab, or len(tabFields)+button
+	scroll    int // first visible body line in active tab
 
 	width, height int
 
 	dialog    dialogKind
 	dialogYes bool // focused dialog button (false = "No")
+	picker    colorPicker
 
 	msg      string
 	msgErr   bool
@@ -120,12 +123,48 @@ func (m Model) applyLanguage() {
 	i18n.SetLanguage(code)
 }
 
-func (m Model) total() int { return len(m.fields) + numButtons }
+// tabFieldIndices returns global indices into m.fields belonging to tab t.
+func (m Model) tabFieldIndices(t tabID) []int {
+	var out []int
+	for i, f := range m.fields {
+		if f.tab == t {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// currentTabFields returns global indices into m.fields for the active tab.
+func (m Model) currentTabFields() []int {
+	return m.tabFieldIndices(m.activeTab)
+}
+
+// tabDirty reports whether any field in tab t differs from saved.
+func (m Model) tabDirty(t tabID) bool {
+	for _, f := range m.fields {
+		if f.tab == t && f.changed(m.cfg, m.saved) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m Model) total() int { return len(m.currentTabFields()) + numButtons }
+
+// focusedFieldIndex returns the global index in m.fields of the focused field,
+// or -1 when a button has focus.
+func (m Model) focusedFieldIndex() int {
+	idxs := m.currentTabFields()
+	if m.focus >= 0 && m.focus < len(idxs) {
+		return idxs[m.focus]
+	}
+	return -1
+}
 
 // focusedField returns the focused field, or nil when a button has focus.
 func (m Model) focusedField() *field {
-	if m.focus < len(m.fields) {
-		return &m.fields[m.focus]
+	if gi := m.focusedFieldIndex(); gi >= 0 {
+		return &m.fields[gi]
 	}
 	return nil
 }
@@ -164,6 +203,22 @@ func (m *Model) blur() {
 	}
 }
 
+func (m *Model) setTab(t tabID) {
+	if t < 0 || t >= numTabs || t == m.activeTab {
+		return
+	}
+	m.blur()
+	m.activeTab = t
+	m.focus = 0
+	m.scroll = 0
+	m.ensureVisible()
+}
+
+func (m *Model) nextTab(d int) {
+	n := int(numTabs)
+	m.setTab(tabID(((int(m.activeTab)+d)%n + n) % n))
+}
+
 func (m *Model) setFocus(i int) {
 	if i == m.focus {
 		return
@@ -176,6 +231,25 @@ func (m *Model) setFocus(i int) {
 func (m *Model) move(d int) {
 	n := m.total()
 	m.setFocus(((m.focus+d)%n + n) % n)
+}
+
+// focusKey switches to the tab containing key and focuses that field.
+func (m *Model) focusKey(key string) bool {
+	gi := m.fieldIndex(key)
+	if gi < 0 {
+		return false
+	}
+	t := m.fields[gi].tab
+	if t != m.activeTab {
+		m.setTab(t)
+	}
+	for local, idx := range m.currentTabFields() {
+		if idx == gi {
+			m.setFocus(local)
+			return true
+		}
+	}
+	return false
 }
 
 // ---------- editing ----------
@@ -326,10 +400,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.dialog != dialogNone {
 			return m.dialogKey(msg)
 		}
+		if m.picker.open {
+			return m.pickerKey(msg)
+		}
 		return m.handleKey(msg)
 	case tea.MouseMsg:
 		if m.dialog != dialogNone {
 			return m.dialogMouse(msg)
+		}
+		if m.picker.open {
+			return m.pickerMouse(msg)
 		}
 		return m.handleMouse(msg)
 	}
@@ -352,19 +432,49 @@ func (m Model) dialogKey(k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) isTextInputFocused() bool {
+	f := m.focusedField()
+	if f == nil {
+		return false
+	}
+	return f.kind == kindText || f.kind == kindColor || f.kind == kindNumber
+}
+
 func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 	s := k.String()
 	switch s {
 	case "ctrl+s":
 		return m.save()
-	case "esc", "ctrl+q":
+	case "esc", "ctrl+q", "ctrl+c":
 		return m.requestQuit()
-	case "ctrl+c":
-		return m.requestQuit()
-	case "up", "shift+tab":
+	case "tab", "ctrl+right":
+		m.msg = ""
+		m.nextTab(1)
+		return m, nil
+	case "shift+tab", "ctrl+left":
+		m.msg = ""
+		m.nextTab(-1)
+		return m, nil
+	case "alt+1":
+		m.msg = ""
+		m.setTab(tabAppearance)
+		return m, nil
+	case "alt+2":
+		m.msg = ""
+		m.setTab(tabFiles)
+		return m, nil
+	case "alt+3":
+		m.msg = ""
+		m.setTab(tabNavigation)
+		return m, nil
+	case "alt+4":
+		m.msg = ""
+		m.setTab(tabSystem)
+		return m, nil
+	case "up":
 		m.move(-1)
 		return m, nil
-	case "down", "tab":
+	case "down":
 		m.move(1)
 		return m, nil
 	case "pgup":
@@ -374,16 +484,25 @@ func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		m.scrollBy(m.layout().bodyH)
 		return m, nil
 	}
+
+	// Quick 1-4 tab switching when not typing into a text/number/color field.
+	if !m.isTextInputFocused() && len(s) == 1 && s[0] >= '1' && s[0] <= '0'+byte(numTabs) {
+		m.msg = ""
+		m.setTab(tabID(s[0] - '1'))
+		return m, nil
+	}
+
 	m.msg = ""
 
 	f := m.focusedField()
 	if f == nil { // a button has focus
-		b := m.focus - len(m.fields)
+		tabLen := len(m.currentTabFields())
+		b := m.focus - tabLen
 		switch s {
 		case "left":
-			m.focus = len(m.fields) + (b+numButtons-1)%numButtons
+			m.focus = tabLen + (b+numButtons-1)%numButtons
 		case "right":
-			m.focus = len(m.fields) + (b+1)%numButtons
+			m.focus = tabLen + (b+1)%numButtons
 		case "enter", " ":
 			return m.activate(b)
 		}
@@ -418,7 +537,20 @@ func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		case k.Type == tea.KeyRunes:
 			m.editBuffer(*f, string(k.Runes), false, false)
 		}
-	case kindText, kindColor:
+	case kindColor:
+		switch {
+		case s == "enter":
+			m.move(1)
+		case k.Type == tea.KeySpace:
+			m.openColorPicker(*f)
+		case k.Type == tea.KeyBackspace:
+			m.editBuffer(*f, "", true, false)
+		case k.Type == tea.KeyCtrlU:
+			m.editBuffer(*f, "", false, true)
+		case k.Type == tea.KeyRunes:
+			m.editBuffer(*f, string(k.Runes), false, false)
+		}
+	case kindText:
 		switch {
 		case s == "enter":
 			m.move(1)
@@ -443,6 +575,7 @@ func isClick(e tea.MouseMsg) bool {
 
 func inZone(id string, e tea.MouseMsg) bool { return zone.Get(id).InBounds(e) }
 
+func (m Model) tabZoneID(t tabID) string  { return m.prefix + "tab:" + strconv.Itoa(int(t)) }
 func (m Model) rowID(i int) string        { return m.prefix + "row:" + strconv.Itoa(i) }
 func (m Model) ctlID(i int) string        { return m.prefix + "ctl:" + strconv.Itoa(i) }
 func (m Model) prevID(i int) string       { return m.prefix + "prev:" + strconv.Itoa(i) }
@@ -486,41 +619,53 @@ func (m Model) handleMouse(e tea.MouseMsg) (Model, tea.Cmd) {
 	if !isClick(e) {
 		return m, nil
 	}
+	for _, ts := range tabs {
+		if inZone(m.tabZoneID(ts.id), e) {
+			m.msg = ""
+			m.setTab(ts.id)
+			return m, nil
+		}
+	}
+	tabFields := m.currentTabFields()
 	for b := 0; b < numButtons; b++ {
 		if inZone(m.buttonID(b), e) {
-			m.setFocus(len(m.fields) + b)
+			m.setFocus(len(tabFields) + b)
 			return m.activate(b)
 		}
 	}
-	// only rows on screen: zones of rows scrolled away may be stale
-	first, last := m.visibleFields()
-	for i := first; i <= last; i++ {
-		f := m.fields[i]
+	// Only rows on screen in the active tab: zones of scrolled-away rows may be stale.
+	first, last := m.visibleLocalFields()
+	for local := first; local <= last; local++ {
+		gi := tabFields[local]
+		f := m.fields[gi]
 		switch {
-		case inZone(m.prevID(i), e):
-			m.setFocus(i)
+		case inZone(m.prevID(gi), e):
+			m.setFocus(local)
 			if f.kind == kindNumber {
 				m.step(f, -1)
 			} else {
 				m.cycle(f, -1)
 			}
-		case inZone(m.nextID(i), e):
-			m.setFocus(i)
+		case inZone(m.nextID(gi), e):
+			m.setFocus(local)
 			if f.kind == kindNumber {
 				m.step(f, 1)
 			} else {
 				m.cycle(f, 1)
 			}
-		case inZone(m.ctlID(i), e):
-			m.setFocus(i)
+		case inZone(m.swatchID(gi), e):
+			m.setFocus(local)
+			m.openColorPicker(f)
+		case inZone(m.ctlID(gi), e):
+			m.setFocus(local)
 			switch f.kind {
 			case kindToggle:
 				m.toggle(f)
 			case kindChoice:
 				m.cycle(f, 1)
 			}
-		case inZone(m.rowID(i), e):
-			m.setFocus(i)
+		case inZone(m.rowID(gi), e):
+			m.setFocus(local)
 		default:
 			continue
 		}

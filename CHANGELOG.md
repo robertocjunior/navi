@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-02
+
+Codename: **master_sword**. First stable release: the configuration file and command-line options are unchanged from 0.6.0, so existing setups keep working.
+
+### Added
+- Settings panel organized in tabs: **Appearance**, **Files**, **Navigation** and **System**. Switch with `Tab`/`Shift+Tab`, `Ctrl+←`/`Ctrl+→`, `Alt+1`–`Alt+4`, `1`–`4` (when not typing in a field) or by clicking a tab.
+- Color picker for the accent color: press `Space` on the field or click its swatch to choose from a spectrum grid or a row of basic colors, with a side-by-side preview of the new and current color and its hex/RGB value. Works with keyboard and mouse; `Enter` applies, `Esc` cancels and `Ctrl+S` applies and saves.
+- Unsaved-change markers (`•`) on each modified setting and on the tabs that contain changes, kept visible even when narrow terminals shorten the tab labels.
+
+### Changed
+- `Tab` and `Shift+Tab` in the settings panel now switch tabs; use `↑`/`↓` to move between settings.
+- `Ctrl+C` inside the color picker leaves the settings panel (asking before discarding unsaved changes), as it does elsewhere.
+- The key hints and the accent color description mention the new shortcuts.
+
+### Fixed
+- On narrow terminals the color picker keeps the cursor on the colors that are actually drawn, for both keyboard and mouse.
+- Opening the color picker and applying the same color no longer marks a lowercase accent color from an older configuration file as modified.
+- The configuration file path is no longer shown twice when a button is focused.
+
 ## [0.6.0] - 2026-12-02
 
 Codename: **Link**.
@@ -88,6 +107,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[1.0.0]: https://github.com/robertocjunior/navi/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/robertocjunior/navi/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/robertocjunior/navi/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/robertocjunior/navi/compare/v0.4.0...v0.5.0

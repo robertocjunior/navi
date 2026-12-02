@@ -7,8 +7,8 @@ by major series in the table below.
 
 | Series | Codename | Status |
 |---|---|---|
-| `0.x` | `Link` | Current |
-| `1.x` | `master_sword` | Planned |
+| `0.x` | `Link` | Released |
+| `1.x` | `master_sword` | Current |
 | `2.x` | `kokiri_forest` | Planned |
 | `3.x` | `fire_temple` | Planned |
 | `4.x` | `triforce` | Planned |

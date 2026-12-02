@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -13,14 +14,18 @@ import (
 )
 
 var (
-	white      = lipgloss.Color("#FFFFFF")
-	btnNeutral = lipgloss.NewStyle().Foreground(white).Background(lipgloss.Color("#444455")).Padding(0, 1)
-	mutedStyle = lipgloss.NewStyle().Foreground(ui.Muted)
+	white       = lipgloss.Color("#FFFFFF")
+	btnNeutral  = lipgloss.NewStyle().Foreground(white).Background(lipgloss.Color("#444455")).Padding(0, 1)
+	mutedStyle  = lipgloss.NewStyle().Foreground(ui.Muted)
+	dividerChar = lipgloss.NewStyle().Foreground(lipgloss.Color("#444455"))
 )
 
 // accent is the color of the panel chrome: the accent being edited, so the
 // choice is previewed live.
 func (m Model) accent() lipgloss.Color {
+	if m.picker.open && config.ValidColor(m.picker.selected) {
+		return lipgloss.Color(m.picker.selected)
+	}
 	if config.ValidColor(m.cfg.AccentColor) {
 		return lipgloss.Color(m.cfg.AccentColor)
 	}
@@ -29,48 +34,62 @@ func (m Model) accent() lipgloss.Color {
 
 // layout describes how the rows of the screen are used.
 type layout struct {
-	cw        int // content width (inside border and padding)
-	rows      int // rows inside the border
-	showPath  bool
-	showHints bool
-	bodyH     int // rows for the scrollable body
+	cw           int // content width (inside border and padding)
+	rows         int // rows inside the border
+	showDividers bool
+	showDesc     bool
+	showHints    bool
+	spacious     bool // add breathing blank lines when screen is tall enough
+	bodyH        int  // rows for the scrollable body
 }
 
 func (m Model) layout() layout {
 	l := layout{cw: max(m.width-4, 1), rows: max(m.height-2, 1)}
-	l.showPath = l.rows >= 8
-	l.showHints = l.rows >= 5
-	used := 2 // title + buttons
-	if l.showPath {
-		used++
+	l.showDividers = l.rows >= 13
+	l.showDesc = l.rows >= 8
+	l.showHints = l.rows >= 6
+	l.spacious = l.rows >= 17
+
+	used := 3 // title + tab bar + buttons
+	if l.spacious {
+		used++ // breathing line between title and tabs
+	}
+	if l.showDividers {
+		used += 2 // divider under tabs + divider above footer
+	}
+	if l.showDesc {
+		used++ // focused field description (or validation error)
 	}
 	if l.showHints {
-		used++
+		used++ // status / key hints
 	}
 	l.bodyH = max(l.rows-used, 1)
 	return l
 }
 
-// bodyLine is one line of the scrollable body: a section title, a blank line,
-// or the label/description line of a field.
+// bodyLine is one line of the active tab's scrollable body: a field row or a
+// blank spacer line.
 type bodyLine struct {
-	field   int    // -1 for section titles and blank lines
-	section string // section i18n key (titles only)
-	desc    bool   // description line of field
+	local int // local index in currentTabFields(), or -1 for blank spacer
 }
 
 func (m Model) bodyLines() []bodyLine {
-	var out []bodyLine
-	sec := ""
-	for i, f := range m.fields {
-		if f.section != sec {
-			if sec != "" {
-				out = append(out, bodyLine{field: -1})
-			}
-			sec = f.section
-			out = append(out, bodyLine{field: -1, section: sec})
+	idxs := m.currentTabFields()
+	if len(idxs) == 0 {
+		return nil
+	}
+	l := m.layout()
+	// Use breathing room between rows when all fields + spacers fit in bodyH.
+	spaced := l.bodyH >= len(idxs)*2-1
+	out := make([]bodyLine, 0, len(idxs)*2)
+	if spaced && l.bodyH >= len(idxs)*2+1 {
+		out = append(out, bodyLine{local: -1}) // subtle top padding
+	}
+	for local := range idxs {
+		if local > 0 && spaced {
+			out = append(out, bodyLine{local: -1})
 		}
-		out = append(out, bodyLine{field: i}, bodyLine{field: i, desc: true})
+		out = append(out, bodyLine{local: local})
 	}
 	return out
 }
@@ -85,46 +104,44 @@ func (m *Model) scrollBy(d int) {
 	m.clampScroll()
 }
 
-// ensureVisible scrolls so that the focused field (and its section title,
-// when it is the first of the section) is on screen.
+// ensureVisible scrolls so that the focused field in the active tab is on screen.
 func (m *Model) ensureVisible() {
-	if m.focus >= len(m.fields) {
+	idxs := m.currentTabFields()
+	if m.focus < 0 || m.focus >= len(idxs) {
 		m.clampScroll()
 		return
 	}
 	lines := m.bodyLines()
-	first := -1
-	for k, l := range lines {
-		if l.field == m.focus && !l.desc {
-			first = k
+	pos := -1
+	for k, bl := range lines {
+		if bl.local == m.focus {
+			pos = k
 			break
 		}
 	}
-	top, bottom := first, first+1
-	if top > 0 && lines[top-1].section != "" {
-		top--
+	if pos < 0 {
+		m.clampScroll()
+		return
 	}
 	h := m.layout().bodyH
-	if top < m.scroll {
-		m.scroll = top
+	if pos < m.scroll {
+		m.scroll = pos
 	}
-	if bottom >= m.scroll+h {
-		m.scroll = bottom - h + 1
-	}
-	if first < m.scroll { // body shorter than the field
-		m.scroll = first
+	if pos >= m.scroll+h {
+		m.scroll = pos - h + 1
 	}
 	m.clampScroll()
 }
 
-// visibleFields returns the range of fields with a line on screen.
-func (m Model) visibleFields() (first, last int) {
+// visibleLocalFields returns the range of local field indices in the active tab
+// currently visible on screen.
+func (m Model) visibleLocalFields() (first, last int) {
 	lines := m.bodyLines()
 	h := m.layout().bodyH
-	first, last = len(m.fields), -1
+	first, last = len(m.currentTabFields()), -1
 	for k := m.scroll; k < len(lines) && k < m.scroll+h; k++ {
-		if f := lines[k].field; f >= 0 {
-			first, last = min(first, f), max(last, f)
+		if loc := lines[k].local; loc >= 0 {
+			first, last = min(first, loc), max(last, loc)
 		}
 	}
 	return first, last
@@ -155,18 +172,22 @@ func (m Model) render() string {
 	var lines []string
 
 	lines = append(lines, m.titleLine(l.cw))
-	if l.showPath {
-		path := m.path
-		if path == "" {
-			path = i18n.T("cli.no_config_path")
-		}
-		lines = append(lines, mutedStyle.Render(plain(i18n.T("settings.file", "path", path), l.cw)))
-	}
 
 	if m.dialog != dialogNone {
 		area := l.rows - len(lines)
 		lines = append(lines, m.dialogLines(l.cw, area)...)
+	} else if m.picker.open {
+		area := l.rows - len(lines)
+		lines = append(lines, m.colorPickerLines(l.cw, area)...)
 	} else {
+		if l.spacious {
+			lines = append(lines, "")
+		}
+		lines = append(lines, m.tabsLine(l.cw))
+		if l.showDividers {
+			lines = append(lines, m.dividerLine(l.cw))
+		}
+
 		body := m.bodyLines()
 		for k := m.scroll; k < m.scroll+l.bodyH; k++ {
 			if k < len(body) {
@@ -174,6 +195,13 @@ func (m Model) render() string {
 			} else {
 				lines = append(lines, "")
 			}
+		}
+
+		if l.showDividers {
+			lines = append(lines, m.dividerLine(l.cw))
+		}
+		if l.showDesc {
+			lines = append(lines, m.descLine(l.cw))
 		}
 		lines = append(lines, m.buttonsLine(l.cw))
 		if l.showHints {
@@ -198,13 +226,17 @@ func (m Model) render() string {
 	return out
 }
 
+func (m Model) dividerLine(w int) string {
+	return dividerChar.Render(strings.Repeat("─", max(w, 1)))
+}
+
 func (m Model) titleLine(w int) string {
 	title := lipgloss.NewStyle().Bold(true).Foreground(white).Background(m.accent()).Padding(0, 1).
 		Render(plain("navi · "+i18n.T("settings.title"), max(w-2, 1)))
 	if !m.Dirty() {
 		return title
 	}
-	mod := lipgloss.NewStyle().Foreground(ui.Warn).Render("● " + i18n.T("settings.modified"))
+	mod := lipgloss.NewStyle().Foreground(ui.Warn).Bold(true).Render("● " + i18n.T("settings.modified"))
 	gap := w - ansi.StringWidth(title) - ansi.StringWidth(mod)
 	if gap < 1 {
 		return title
@@ -212,20 +244,107 @@ func (m Model) titleLine(w int) string {
 	return title + strings.Repeat(" ", gap) + mod
 }
 
-func (m Model) renderBodyLine(bl bodyLine, w int) string {
-	switch {
-	case bl.section != "":
-		return lipgloss.NewStyle().Bold(true).Foreground(m.accent()).Render(plain(i18n.T(bl.section), w))
-	case bl.field < 0:
-		return ""
-	case bl.desc:
-		f := m.fields[bl.field]
-		if bl.field == m.focus && !m.bufValid(f) {
-			return "    " + ui.ErrStyle.Render(plain(m.invalidText(f), w-4))
+// tabsLine renders the clickable multi-tab strip.
+func (m Model) tabsLine(w int) string {
+	activeStyle := lipgloss.NewStyle().Bold(true).Foreground(white).Background(m.accent()).Padding(0, 1)
+	inactiveStyle := lipgloss.NewStyle().Foreground(ui.Muted).Padding(0, 1)
+	dotStyle := lipgloss.NewStyle().Foreground(ui.Warn).Bold(true)
+
+	// Measure full labels first to see if we need compact rendering on narrow screens.
+	labels := make([]string, len(tabs))
+	fullW := 0
+	for i, ts := range tabs {
+		num := strconv.Itoa(i + 1)
+		lbl := num + " " + i18n.T(ts.title)
+		if m.tabDirty(ts.id) {
+			lbl += " •"
 		}
-		return "    " + mutedStyle.Render(plain(i18n.T("settings."+f.key+"_desc"), w-4))
+		labels[i] = lbl
+		fullW += lipgloss.Width(lbl) + 2 // padding(0,1)
+		if i > 0 {
+			fullW++ // 1 space gap
+		}
 	}
-	return m.fieldRow(bl.field, w)
+
+	sep := " "
+	maxEach := 0
+	if fullW > w {
+		// Compact mode for narrow terminals: no outer padding on inactive tabs, truncate equally.
+		activeStyle = lipgloss.NewStyle().Bold(true).Foreground(white).Background(m.accent())
+		inactiveStyle = lipgloss.NewStyle().Foreground(ui.Muted)
+		maxEach = max((w-(len(tabs)-1))/len(tabs), 1)
+	}
+
+	parts := make([]string, 0, len(tabs))
+	for i, ts := range tabs {
+		num := strconv.Itoa(i + 1)
+		title := i18n.T(ts.title)
+		dirty := m.tabDirty(ts.id)
+
+		var rendered string
+		if maxEach > 0 {
+			// Truncate only the label so the unsaved marker always survives.
+			text := num + " " + title
+			if dirty && maxEach >= 2 {
+				text = plain(text, maxEach-1) + "•"
+			} else {
+				text = plain(text, maxEach)
+			}
+			if ts.id == m.activeTab {
+				rendered = activeStyle.Render(text)
+			} else {
+				rendered = inactiveStyle.Render(text)
+			}
+		} else {
+			if ts.id == m.activeTab {
+				text := num + " " + title
+				if dirty {
+					text += " •"
+				}
+				rendered = activeStyle.Render(text)
+			} else {
+				content := num + " " + title
+				if dirty {
+					rendered = inactiveStyle.Render(content) + dotStyle.Render("•")
+				} else {
+					rendered = inactiveStyle.Render(content)
+				}
+			}
+		}
+		parts = append(parts, zone.Mark(m.tabZoneID(ts.id), rendered))
+	}
+	return strings.Join(parts, sep)
+}
+
+func (m Model) renderBodyLine(bl bodyLine, w int) string {
+	if bl.local < 0 {
+		return ""
+	}
+	idxs := m.currentTabFields()
+	if bl.local >= len(idxs) {
+		return ""
+	}
+	return m.fieldRow(bl.local, idxs[bl.local], w)
+}
+
+func (m Model) descLine(w int) string {
+	f := m.focusedField()
+	if f == nil {
+		// When a button is focused, show the config file path cleanly here.
+		return mutedStyle.Render("  " + plain(m.configPathText(), max(w-2, 1)))
+	}
+	if !m.bufValid(*f) {
+		return "  " + ui.ErrStyle.Render(plain(m.invalidText(*f), max(w-2, 1)))
+	}
+	return "  " + mutedStyle.Render(plain(i18n.T("settings."+f.key+"_desc"), max(w-2, 1)))
+}
+
+func (m Model) configPathText() string {
+	path := m.path
+	if path == "" {
+		path = i18n.T("cli.no_config_path")
+	}
+	return i18n.T("settings.file", "path", path)
 }
 
 func (m Model) invalidText(f field) string {
@@ -235,20 +354,26 @@ func (m Model) invalidText(f field) string {
 	return i18n.T("settings.invalid_number", "min", f.min, "max", f.max)
 }
 
-// fieldRow renders "› Label      control".
-func (m Model) fieldRow(i, w int) string {
-	f := m.fields[i]
-	focused := i == m.focus
-	lw := min(max(w*45/100, 6), 30)
-	cw := max(w-2-lw-1, 1)
+// fieldRow renders "› Label            control" for local index loc (global gi).
+func (m Model) fieldRow(loc, gi, w int) string {
+	f := m.fields[gi]
+	focused := loc == m.focus
+	modified := f.changed(m.cfg, m.saved)
 
-	marker, labelStyle := "  ", lipgloss.NewStyle()
+	lw := min(max(w*42/100, 6), 28)
+	cw := max(w-2-lw-2, 1)
+
+	marker := "  "
+	labelStyle := lipgloss.NewStyle()
 	if focused {
 		marker = lipgloss.NewStyle().Foreground(m.accent()).Bold(true).Render("›") + " "
 		labelStyle = labelStyle.Bold(true).Foreground(m.accent())
+	} else if modified {
+		marker = lipgloss.NewStyle().Foreground(ui.Warn).Render("•") + " "
 	}
+
 	label := labelStyle.Render(fit(plain(i18n.T("settings."+f.key), lw), lw))
-	return zone.Mark(m.rowID(i), marker+label) + " " + m.control(i, cw, focused)
+	return zone.Mark(m.rowID(gi), marker+label) + "  " + m.control(gi, cw, focused)
 }
 
 func (m Model) control(i, w int, focused bool) string {
@@ -260,9 +385,9 @@ func (m Model) control(i, w int, focused bool) string {
 	switch f.kind {
 	case kindToggle:
 		on := *f.b(&m.cfg)
-		text, st := "[ ] "+i18n.T("settings.off"), mutedStyle
+		text, st := "○ "+i18n.T("settings.off"), mutedStyle
 		if on {
-			text, st = "[x] "+i18n.T("settings.on"), lipgloss.NewStyle().Foreground(ui.Good)
+			text, st = "● "+i18n.T("settings.on"), lipgloss.NewStyle().Foreground(ui.Good)
 		}
 		if focused {
 			st = st.Bold(true)
@@ -277,8 +402,12 @@ func (m Model) control(i, w int, focused bool) string {
 				label = o.label
 			}
 		}
-		return zone.Mark(m.prevID(i), arrow.Render("‹")) + " " +
-			zone.Mark(m.ctlID(i), plain(label, max(w-4, 1))) + " " +
+		valStyle := lipgloss.NewStyle()
+		if focused {
+			valStyle = valStyle.Bold(true).Foreground(white)
+		}
+		return zone.Mark(m.prevID(i), arrow.Render("‹")) + "  " +
+			zone.Mark(m.ctlID(i), valStyle.Render(plain(label, max(w-6, 1)))) + "  " +
 			zone.Mark(m.nextID(i), arrow.Render("›"))
 
 	case kindNumber:
@@ -290,9 +419,11 @@ func (m Model) control(i, w int, focused bool) string {
 		st := lipgloss.NewStyle()
 		if !m.bufValid(f) {
 			st = ui.ErrStyle
+		} else if focused {
+			st = st.Bold(true).Foreground(white)
 		}
-		return zone.Mark(m.prevID(i), arrow.Render("‹")) + " " +
-			zone.Mark(m.ctlID(i), st.Render(plain(text, max(w-4, 1)))) + " " +
+		return zone.Mark(m.prevID(i), arrow.Render("‹")) + "  " +
+			zone.Mark(m.ctlID(i), st.Render(plain(text, max(w-6, 1)))) + "  " +
 			zone.Mark(m.nextID(i), arrow.Render("›"))
 
 	case kindColor:
@@ -304,16 +435,22 @@ func (m Model) control(i, w int, focused bool) string {
 		st := lipgloss.NewStyle()
 		if !config.ValidColor(buf) {
 			st = ui.ErrStyle
+		} else if focused {
+			st = st.Bold(true).Foreground(white)
 		}
 		text := tail(buf, max(w-5, 1), focused)
-		return zone.Mark(m.ctlID(i), st.Render(text)+" "+swatch)
+		return zone.Mark(m.ctlID(i), st.Render(text)) + " " + zone.Mark(m.swatchID(i), swatch)
 
 	default: // kindText
 		buf := m.bufs[f.key]
 		if buf == "" && !focused {
 			return zone.Mark(m.ctlID(i), mutedStyle.Render(plain(i18n.T("settings.editor_auto"), w)))
 		}
-		return zone.Mark(m.ctlID(i), tail(buf, w, focused))
+		st := lipgloss.NewStyle()
+		if focused {
+			st = st.Foreground(white)
+		}
+		return zone.Mark(m.ctlID(i), st.Render(tail(buf, w, focused)))
 	}
 }
 
@@ -341,6 +478,7 @@ func tail(s string, w int, cursor bool) string {
 
 func (m Model) buttonsLine(w int) string {
 	labels := []string{i18n.T("settings.save"), i18n.T("settings.reset"), i18n.T("settings.cancel")}
+	tabLen := len(m.currentTabFields())
 	// full labels when they fit (2 columns of padding each, 1 space between)
 	each := 0
 	for _, l := range labels {
@@ -356,12 +494,27 @@ func (m Model) buttonsLine(w int) string {
 	var parts []string
 	for b, label := range labels {
 		st := btnNeutral
-		if m.focus == len(m.fields)+b {
+		if m.focus == tabLen+b {
 			st = ui.Button
 		}
 		parts = append(parts, zone.Mark(m.buttonID(b), st.Render(plain(label, each))))
 	}
-	return strings.Join(parts, " ")
+	btns := strings.Join(parts, " ")
+
+	// Right-align the config file path on the buttons row when there is comfortable room.
+	// Skip it when a button is focused and the description line already shows the path.
+	pathInDesc := m.focusedField() == nil && m.layout().showDesc
+	if m.path != "" && !pathInDesc {
+		avail := w - ansi.StringWidth(btns) - 2
+		if avail >= 16 {
+			pathStr := mutedStyle.Render(plain(m.path, avail))
+			gap := w - ansi.StringWidth(btns) - ansi.StringWidth(pathStr)
+			if gap >= 2 {
+				return btns + strings.Repeat(" ", gap) + pathStr
+			}
+		}
+	}
+	return btns
 }
 
 func (m Model) statusLine(w int) string {

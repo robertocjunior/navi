@@ -93,7 +93,9 @@ Press **F1** inside navi for the complete list of shortcuts.
 
 ## Configuration
 
-Run `navi --config` to change settings interactively. Settings are stored in
+Run `navi --config` to change settings interactively: options are grouped in tabs (Appearance, Files,
+Navigation, System; `Tab` or `1`–`4` to switch) and `Space` on the accent color opens a color picker.
+Settings are stored in
 `~/.config/navi/config.json`. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for every option.
 
 ## Languages

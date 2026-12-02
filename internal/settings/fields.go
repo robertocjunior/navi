@@ -26,27 +26,57 @@ type option struct {
 	label string
 }
 
+// tabID identifies one settings tab.
+type tabID int
+
+const (
+	tabAppearance tabID = iota
+	tabFiles
+	tabNavigation
+	tabSystem
+	numTabs
+)
+
+// tabSpec describes a settings tab in display order.
+type tabSpec struct {
+	id    tabID
+	title string // i18n key
+}
+
+var tabs = []tabSpec{
+	{id: tabAppearance, title: "settings.tab_appearance"},
+	{id: tabFiles, title: "settings.tab_files"},
+	{id: tabNavigation, title: "settings.tab_navigation"},
+	{id: tabSystem, title: "settings.tab_system"},
+}
+
 // field describes one setting. Exactly one of b, s, n is set, depending on
 // kind (s for choice, text and color).
 type field struct {
-	key     string // JSON name; also the i18n key suffix (settings.<key>)
-	section string // i18n key of the section title
-	kind    kind
-	b       func(*config.Config) *bool
-	s       func(*config.Config) *string
-	n       func(*config.Config) *int
-	opts    func(value string) []option // choice values (value = current one)
-	min     int
-	max     int
-	step    int
-	unit    string // suffix shown after numbers ("%", " ms")
+	key  string // JSON name; also the i18n key suffix (settings.<key>)
+	tab  tabID
+	kind kind
+	b    func(*config.Config) *bool
+	s    func(*config.Config) *string
+	n    func(*config.Config) *int
+	opts func(value string) []option // choice values (value = current one)
+	min  int
+	max  int
+	step int
+	unit string // suffix shown after numbers ("%", " ms")
 }
 
-const (
-	secAppearance = "settings.section_appearance"
-	secFiles      = "settings.section_files"
-	secBehavior   = "settings.section_behavior"
-)
+// changed reports whether this field differs between a and b.
+func (f field) changed(a, b config.Config) bool {
+	switch f.kind {
+	case kindToggle:
+		return *f.b(&a) != *f.b(&b)
+	case kindNumber:
+		return *f.n(&a) != *f.n(&b)
+	default:
+		return *f.s(&a) != *f.s(&b)
+	}
+}
 
 // fixedOptions builds a choice list whose labels are settings.<key>_<value>.
 func fixedOptions(key string, values ...string) func(string) []option {
@@ -76,58 +106,60 @@ func languageOptions(cur string) []option {
 	return out
 }
 
-// allFields lists every setting of config.Config, in display order.
+// allFields lists every setting of config.Config, grouped by tab in display order.
 func allFields() []field {
 	fields := []field{
-		// Appearance
-		{key: "language", section: secAppearance, kind: kindChoice,
+		// Tab 1: Appearance
+		{key: "language", tab: tabAppearance, kind: kindChoice,
 			s: func(c *config.Config) *string { return &c.Language }, opts: languageOptions},
-		{key: "accent_color", section: secAppearance, kind: kindColor,
+		{key: "accent_color", tab: tabAppearance, kind: kindColor,
 			s: func(c *config.Config) *string { return &c.AccentColor }},
-		{key: "show_sidebar", section: secAppearance, kind: kindToggle,
+		{key: "show_sidebar", tab: tabAppearance, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.ShowSidebar }},
-		{key: "sidebar_width", section: secAppearance, kind: kindNumber,
+		{key: "sidebar_width", tab: tabAppearance, kind: kindNumber,
 			n: func(c *config.Config) *int { return &c.SidebarWidth }, min: 15, max: 50, step: 5, unit: "%"},
 
-		// Files and lists
-		{key: "show_hidden", section: secFiles, kind: kindToggle,
+		// Tab 2: Files
+		{key: "show_hidden", tab: tabFiles, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.ShowHidden }},
-		{key: "sort_by", section: secFiles, kind: kindChoice,
+		{key: "sort_by", tab: tabFiles, kind: kindChoice,
 			s: func(c *config.Config) *string { return &c.SortBy }, opts: fixedOptions("sort_by", "name", "size", "modified")},
-		{key: "sort_desc", section: secFiles, kind: kindToggle,
+		{key: "sort_desc", tab: tabFiles, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.SortDesc }},
-		{key: "date_format", section: secFiles, kind: kindChoice,
+		{key: "date_format", tab: tabFiles, kind: kindChoice,
 			s: func(c *config.Config) *string { return &c.DateFormat }, opts: fixedOptions("date_format", "locale", "iso")},
-		{key: "size_units", section: secFiles, kind: kindChoice,
+		{key: "size_units", tab: tabFiles, kind: kindChoice,
 			s: func(c *config.Config) *string { return &c.SizeUnits }, opts: fixedOptions("size_units", "binary", "decimal")},
 
-		// Behavior
-		{key: "start_dir", section: secBehavior, kind: kindChoice,
+		// Tab 3: Navigation
+		{key: "start_dir", tab: tabNavigation, kind: kindChoice,
 			s: func(c *config.Config) *string { return &c.StartDir }, opts: fixedOptions("start_dir", "current", "home", "last")},
-		{key: "confirm_trash", section: secBehavior, kind: kindToggle,
+		{key: "confirm_trash", tab: tabNavigation, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.ConfirmTrash }},
-		{key: "type_ahead", section: secBehavior, kind: kindToggle,
+		{key: "type_ahead", tab: tabNavigation, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.TypeAhead }},
-		{key: "open_with_windows", section: secBehavior, kind: kindToggle,
+		{key: "mouse_hover", tab: tabNavigation, kind: kindToggle,
+			b: func(c *config.Config) *bool { return &c.MouseHover }},
+		{key: "double_click_ms", tab: tabNavigation, kind: kindNumber,
+			n: func(c *config.Config) *int { return &c.DoubleClickMs }, min: 200, max: 1000, step: 50, unit: " ms"},
+
+		// Tab 4: System
+		{key: "editor", tab: tabSystem, kind: kindText,
+			s: func(c *config.Config) *string { return &c.Editor }},
+		{key: "open_with_windows", tab: tabSystem, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.OpenWithWindows }},
 	}
 	if isWSL() {
 		fields = append(fields, field{
-			key: "copy_path_format", section: secBehavior, kind: kindChoice,
+			key: "copy_path_format", tab: tabSystem, kind: kindChoice,
 			s:    func(c *config.Config) *string { return &c.CopyPathFormat },
 			opts: fixedOptions("copy_path_format", "linux", "windows"),
 		})
 	}
 	return append(fields,
-		field{key: "editor", section: secBehavior, kind: kindText,
-			s: func(c *config.Config) *string { return &c.Editor }},
-		field{key: "double_click_ms", section: secBehavior, kind: kindNumber,
-			n: func(c *config.Config) *int { return &c.DoubleClickMs }, min: 200, max: 1000, step: 50, unit: " ms"},
-		field{key: "search_max_results", section: secBehavior, kind: kindNumber,
+		field{key: "search_max_results", tab: tabSystem, kind: kindNumber,
 			n: func(c *config.Config) *int { return &c.SearchMaxResults }, min: 100, max: 50000, step: 500},
-		field{key: "mouse_hover", section: secBehavior, kind: kindToggle,
-			b: func(c *config.Config) *bool { return &c.MouseHover }},
-		field{key: "check_updates", section: secBehavior, kind: kindToggle,
+		field{key: "check_updates", tab: tabSystem, kind: kindToggle,
 			b: func(c *config.Config) *bool { return &c.CheckUpdates }},
 	)
 }

@@ -48,6 +48,8 @@ func press(m Model, k string) Model {
 		msg = tea.KeyMsg{Type: tea.KeyRight}
 	case "tab":
 		msg = tea.KeyMsg{Type: tea.KeyTab}
+	case "shift+tab":
+		msg = tea.KeyMsg{Type: tea.KeyShiftTab}
 	case "enter":
 		msg = tea.KeyMsg{Type: tea.KeyEnter}
 	case "space":
@@ -74,11 +76,9 @@ func pressCmd(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 
 func focusOn(t *testing.T, m Model, key string) Model {
 	t.Helper()
-	i := m.fieldIndex(key)
-	if i < 0 {
+	if !m.focusKey(key) {
 		t.Fatalf("no field %q", key)
 	}
-	m.setFocus(i)
 	return m
 }
 
@@ -181,7 +181,7 @@ func TestKeyboardEditsEveryKind(t *testing.T) {
 	}
 	m = press(m, "ctrl+u")
 	m = press(m, "9")
-	if m.cfg.SidebarWidth != 50 || m.bufValid(m.fields[m.focus]) {
+	if m.cfg.SidebarWidth != 50 || m.bufValid(*m.focusedField()) {
 		t.Error("out-of-range typed value must not be applied")
 	}
 	if !strings.Contains(view(m), "Enter a value from 15 to 50") {
@@ -307,7 +307,7 @@ func TestResetToDefaultsAsksConfirmation(t *testing.T) {
 	m := newPanel(t, 80, 24)
 	m = focusOn(t, m, "show_sidebar")
 	m = press(m, "space")
-	m.setFocus(len(m.fields) + btnReset)
+	m.setFocus(len(m.currentTabFields()) + btnReset)
 	m = press(m, "enter")
 	if m.dialog != dialogReset {
 		t.Fatal("reset should ask for confirmation")
@@ -355,7 +355,7 @@ func TestMouse(t *testing.T) {
 	m := newPanel(t, 80, 24)
 	sh := m.fieldIndex("show_sidebar")
 	m, _ = clickAt(t, m, m.ctlID(sh))
-	if m.focus != sh || m.cfg.ShowSidebar {
+	if m.focusedFieldIndex() != sh || m.cfg.ShowSidebar {
 		t.Error("clicking a toggle should focus and flip it")
 	}
 	lang := m.fieldIndex("language")
@@ -373,17 +373,15 @@ func TestMouse(t *testing.T) {
 		t.Errorf("clicking ‹ on a number: %d", m.cfg.SidebarWidth)
 	}
 
-	// the wheel scrolls; a field further down becomes clickable
-	for i := 0; i < 10; i++ {
-		m = update(m, tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
-	}
-	if m.scroll == 0 {
-		t.Fatal("the wheel did not scroll")
+	// clicking the Navigation tab switches tabs and makes mouse_hover clickable
+	m, _ = clickAt(t, m, m.tabZoneID(tabNavigation))
+	if m.activeTab != tabNavigation {
+		t.Fatalf("clicking Navigation tab: activeTab = %v", m.activeTab)
 	}
 	hover := m.fieldIndex("mouse_hover")
 	m, _ = clickAt(t, m, m.ctlID(hover))
 	if m.cfg.MouseHover {
-		t.Error("clicking the last toggle after scrolling should flip it")
+		t.Error("clicking mouse_hover toggle should flip it")
 	}
 
 	m, _ = clickAt(t, m, m.buttonID(btnSave))
@@ -406,29 +404,81 @@ func TestMouse(t *testing.T) {
 	}
 }
 
+func TestTabsKeyboardAndDirtyIndicators(t *testing.T) {
+	m := newPanel(t, 80, 24)
+	if m.activeTab != tabAppearance {
+		t.Fatalf("initial tab = %v", m.activeTab)
+	}
+	// Tab / Shift+Tab cycle through all tabs
+	m = press(m, "tab")
+	if m.activeTab != tabFiles {
+		t.Fatalf("after tab: %v", m.activeTab)
+	}
+	m = press(m, "shift+tab")
+	if m.activeTab != tabAppearance {
+		t.Fatalf("after shift+tab: %v", m.activeTab)
+	}
+	m = press(m, "shift+tab")
+	if m.activeTab != tabSystem {
+		t.Fatalf("shift+tab wraps to last tab: %v", m.activeTab)
+	}
+
+	// Quick number keys switch tabs when not on a text/number/color field
+	m = press(m, "tab") // back to tabAppearance, focused on language (kindChoice)
+	m = press(m, "2")
+	if m.activeTab != tabFiles {
+		t.Fatalf("pressing 2 on choice field should switch to Files: %v", m.activeTab)
+	}
+
+	// Modifying a field marks only its tab as dirty
+	m = press(m, "space") // toggles show_hidden in tabFiles
+	if !m.tabDirty(tabFiles) || m.tabDirty(tabAppearance) {
+		t.Error("only Files tab should be dirty")
+	}
+
+	// Pressing digits on a number field edits the number instead of switching tabs
+	m = focusOn(t, m, "sidebar_width")
+	m = press(m, "ctrl+u")
+	m = press(m, "2")
+	m = press(m, "5")
+	if m.activeTab != tabAppearance || m.cfg.SidebarWidth != 25 {
+		t.Errorf("digits on number field should edit value, got tab=%v width=%d", m.activeTab, m.cfg.SidebarWidth)
+	}
+}
+
 func TestKeyboardReachesEverythingAndScrolls(t *testing.T) {
 	m := newPanel(t, 80, 24)
-	seen := map[int]bool{}
-	for i := 0; i < m.total(); i++ {
-		seen[m.focus] = true
-		if m.focus < len(m.fields) {
-			first, last := m.visibleFields()
-			if m.focus < first || m.focus > last {
-				t.Errorf("focused field %d not visible (%d–%d)", m.focus, first, last)
+	seenFields := map[int]bool{}
+	for tabIdx := 0; tabIdx < int(numTabs); tabIdx++ {
+		tabLen := len(m.currentTabFields())
+		for i := 0; i < m.total(); i++ {
+			if gi := m.focusedFieldIndex(); gi >= 0 {
+				seenFields[gi] = true
+				first, last := m.visibleLocalFields()
+				if m.focus < first || m.focus > last {
+					t.Errorf("tab %d: focused field %d not visible (%d–%d)", tabIdx, m.focus, first, last)
+				}
 			}
+			m = press(m, "down")
+		}
+		if m.focus != 0 {
+			t.Errorf("tab %d: down cycle did not wrap to 0, got %d", tabIdx, m.focus)
+		}
+		m = press(m, "up") // wraps to the last button
+		if m.focus != tabLen+btnCancel {
+			t.Errorf("tab %d: up from first field: focus %d", tabIdx, m.focus)
+		}
+		m = press(m, "left")
+		if m.focus != tabLen+btnReset {
+			t.Errorf("tab %d: left between buttons: focus %d", tabIdx, m.focus)
 		}
 		m = press(m, "tab")
 	}
-	if len(seen) != m.total() || m.focus != 0 {
-		t.Errorf("tab cycle: %d of %d, focus %d", len(seen), m.total(), m.focus)
+	if len(seenFields) != len(m.fields) {
+		t.Errorf("reached %d of %d fields across all tabs", len(seenFields), len(m.fields))
 	}
-	m = press(m, "up") // wraps to the last button
-	if m.focus != len(m.fields)+btnCancel {
-		t.Errorf("up from the first field: focus %d", m.focus)
-	}
-	m = press(m, "left")
-	if m.focus != len(m.fields)+btnReset {
-		t.Errorf("left between buttons: focus %d", m.focus)
+	if m.activeTab != tabAppearance {
+		t.Errorf("tab cycle should wrap back to first tab, got %v", m.activeTab)
 	}
 }
 
@@ -451,8 +501,11 @@ func TestFitsSmallTerminals(t *testing.T) {
 		for _, lang := range []string{"en", "pt-BR"} {
 			m := newPanel(t, sz[0], sz[1])
 			i18n.SetLanguage(lang)
-			for i := 0; i < m.total(); i++ {
-				checkSize(t, m.View(), sz[0], sz[1])
+			for tabIdx := 0; tabIdx < int(numTabs); tabIdx++ {
+				for i := 0; i < m.total(); i++ {
+					checkSize(t, m.View(), sz[0], sz[1])
+					m = press(m, "down")
+				}
 				m = press(m, "tab")
 			}
 			m = focusOn(t, m, "accent_color")
@@ -463,12 +516,81 @@ func TestFitsSmallTerminals(t *testing.T) {
 			checkSize(t, m.View(), sz[0], sz[1])
 			m.dialog = dialogDiscard
 			checkSize(t, m.View(), sz[0], sz[1])
+			m.dialog = dialogNone
+			m = focusOn(t, m, "accent_color")
+			m.openColorPicker(*m.focusedField())
+			checkSize(t, m.View(), sz[0], sz[1])
+			m.cancelColorPicker()
 		}
 	}
 	i18n.SetLanguage("en")
 	m := newPanel(t, 80, 24)
-	if v := view(m); !strings.Contains(v, m.path) || !strings.Contains(v, "Appearance") {
-		t.Errorf("80x24 should show the file path and the first section:\n%s", v)
+	v := view(m)
+	if !strings.Contains(v, "Appearance") || !strings.Contains(v, "Files") || !strings.Contains(v, "Navigation") || !strings.Contains(v, "System") {
+		t.Errorf("80x24 should show all 4 tabs:\n%s", v)
+	}
+	if !strings.Contains(v, "Language of the interface") {
+		t.Errorf("80x24 should show focused field description:\n%s", v)
+	}
+}
+
+func TestColorPickerMouseAndKeyboard(t *testing.T) {
+	m := newPanel(t, 80, 24)
+	orig := m.cfg.AccentColor
+	ac := m.fieldIndex("accent_color")
+
+	// Clicking the color swatch opens the Windows-style color picker
+	m, _ = clickAt(t, m, m.swatchID(ac))
+	if !m.picker.open {
+		t.Fatal("clicking the color swatch should open the color picker")
+	}
+	v := view(m)
+	if !strings.Contains(v, "Select accent color") || !strings.Contains(v, "Basic colors") {
+		t.Errorf("color picker modal not rendered:\n%s", v)
+	}
+
+	// Clicking a cell in the 2D spectrum selects that color
+	m, _ = clickAt(t, m, m.cpCellID(2, 6))
+	if m.picker.selected != colorGrid[2][6] {
+		t.Errorf("spectrum click: got %q, want %q", m.picker.selected, colorGrid[2][6])
+	}
+
+	// Clicking a basic color preset selects it
+	m, _ = clickAt(t, m, m.cpBasicID(1))
+	if m.picker.selected != basicColors[1] {
+		t.Errorf("basic color click: got %q, want %q", m.picker.selected, basicColors[1])
+	}
+
+	// Clicking Apply updates cfg.AccentColor and closes the picker
+	m, _ = clickAt(t, m, m.cpApplyID())
+	if m.picker.open {
+		t.Fatal("Apply should close the color picker")
+	}
+	if m.cfg.AccentColor != basicColors[1] || m.bufs["accent_color"] != basicColors[1] {
+		t.Errorf("after Apply: cfg=%q buf=%q, want %q", m.cfg.AccentColor, m.bufs["accent_color"], basicColors[1])
+	}
+	if !m.Dirty() {
+		t.Error("applying a new color should mark panel dirty")
+	}
+
+	// Keyboard: Space opens picker, arrows move, Esc cancels without changing color
+	applied := m.cfg.AccentColor
+	m = focusOn(t, m, "accent_color")
+	m = press(m, "space")
+	if !m.picker.open {
+		t.Fatal("Space on accent_color should open the color picker")
+	}
+	m = press(m, "up")
+	m = press(m, "right")
+	if m.picker.selected == applied {
+		t.Error("arrow navigation should move to a different color")
+	}
+	m = press(m, "esc")
+	if m.picker.open {
+		t.Fatal("Esc should close the color picker")
+	}
+	if m.cfg.AccentColor != applied || m.cfg.AccentColor == orig {
+		t.Errorf("Esc should keep previous applied color %q, got %q", applied, m.cfg.AccentColor)
 	}
 }
 
@@ -478,5 +600,85 @@ func TestLoadErrorIsShown(t *testing.T) {
 	m = update(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	if !strings.Contains(view(m), "could not be read") {
 		t.Error("a load error should be shown")
+	}
+}
+
+// Narrow terminals draw only part of the picker; the keyboard must wrap within
+// the drawn cells so the cursor never disappears.
+func TestColorPickerNarrowStaysOnVisibleCells(t *testing.T) {
+	for _, w := range []int{30, 40} {
+		m := newPanel(t, w, 20)
+		m = focusOn(t, m, "accent_color")
+		m = press(m, "space")
+		gridCols, basicCount := pickerVisible(m.layout().cw)
+		if gridCols >= cpCols || basicCount >= len(basicColors) {
+			t.Fatalf("w=%d: expected a reduced picker, got %d cols / %d basic", w, gridCols, basicCount)
+		}
+
+		m.pickerSelectCell(0, 0)
+		m = press(m, "left")
+		if m.picker.col != gridCols-1 {
+			t.Errorf("w=%d: left from col 0 went to %d, want last visible %d", w, m.picker.col, gridCols-1)
+		}
+		if !strings.Contains(ansi.Strip(view(m)), "◆") {
+			t.Errorf("w=%d: spectrum cursor not drawn", w)
+		}
+
+		m.pickerSelectCell(cpRows, 0)
+		m = press(m, "left")
+		if m.picker.col != basicCount-1 {
+			t.Errorf("w=%d: basic left went to %d, want %d", w, m.picker.col, basicCount-1)
+		}
+		if !strings.Contains(ansi.Strip(view(m)), "◆") {
+			t.Errorf("w=%d: basic cursor not drawn", w)
+		}
+	}
+}
+
+// In compact tab mode the unsaved marker must survive label truncation.
+func TestCompactTabsKeepDirtyMarker(t *testing.T) {
+	for _, lang := range []string{"en", "pt-BR"} {
+		m := newPanel(t, 40, 20)
+		i18n.SetLanguage(lang)
+		m = focusOn(t, m, "show_sidebar")
+		m = press(m, "space")
+		m = press(m, "tab")
+		line := ansi.Strip(m.tabsLine(m.layout().cw))
+		if !strings.Contains(line, "•") {
+			t.Errorf("%s: compact tab bar lost the dirty marker: %q", lang, line)
+		}
+	}
+}
+
+// An older config may store the color in lowercase; opening and applying the
+// picker without changing it must not mark the screen as modified.
+func TestColorPickerKeepsLowercaseColor(t *testing.T) {
+	c := config.Defaults()
+	c.AccentColor = "#3582bd"
+	m := New(filepath.Join(t.TempDir(), "c.json"), c, nil)
+	m = focusOn(t, m, "accent_color")
+	m = press(m, "space")
+	m = press(m, "enter")
+	if m.Dirty() || m.cfg.AccentColor != "#3582bd" {
+		t.Fatalf("apply without change: cfg=%s dirty=%v", m.cfg.AccentColor, m.Dirty())
+	}
+}
+
+func TestColorPickerCtrlSAppliesAndSaves(t *testing.T) {
+	m := newPanel(t, 80, 24)
+	m = focusOn(t, m, "accent_color")
+	m = press(m, "space")
+	m = press(m, "right")
+	want := m.picker.selected
+	m = press(m, "ctrl+s")
+	if m.picker.open {
+		t.Fatal("picker still open after Ctrl+S")
+	}
+	if m.cfg.AccentColor != want || m.Dirty() {
+		t.Fatalf("Ctrl+S in picker: cfg=%s want=%s dirty=%v", m.cfg.AccentColor, want, m.Dirty())
+	}
+	saved, err := config.Load(config.Path())
+	if err != nil || saved.AccentColor != want {
+		t.Fatalf("saved file has %q (err %v), want %q", saved.AccentColor, err, want)
 	}
 }

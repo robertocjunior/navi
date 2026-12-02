@@ -7,7 +7,7 @@ invalid values fall back to the defaults below.
 | Key | Default | Values | Description |
 |---|---|---|---|
 | `language` | `auto` | `auto`, `en`, `pt-BR`, … | Interface language. `auto` follows `LC_ALL`/`LC_MESSAGES`/`LANG`. |
-| `accent_color` | `#3582BD` | `#RRGGBB` | Accent color of the interface. |
+| `accent_color` | `#3582BD` | `#RRGGBB` | Accent color of the interface. In `navi --config`, type a hex value or press `Space` to pick one from the color picker. |
 | `show_sidebar` | `true` | boolean | Show the folder tree. |
 | `sidebar_width` | `30` | 15–50 | Folder tree width, in percent of the window. Dragging the divider with the mouse changes it for the current session only. |
 | `show_hidden` | `false` | boolean | Show hidden files at startup. |
