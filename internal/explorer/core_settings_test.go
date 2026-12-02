@@ -240,9 +240,15 @@ func TestCoreAccentRebuildsStyles(t *testing.T) {
 	if got := bandFill.GetBackground(); got != lipgloss.Color(ui.Darken("#AA0000", 0.75)) {
 		t.Errorf("bandFill background = %v", got)
 	}
+	if got := markedRow.GetBackground(); got != lipgloss.Color(ui.Darken("#AA0000", 0.5)) {
+		t.Errorf("markedRow background = %v", got)
+	}
 	ui.ApplyAccent(ui.DefaultAccent)
 	if got := bandFill.GetBackground(); got != lipgloss.Color(bandDefault) {
 		t.Errorf("default bandFill background = %v", got)
+	}
+	if got := markedRow.GetBackground(); got != lipgloss.Color(markedDefault) {
+		t.Errorf("default markedRow background = %v", got)
 	}
 }
 

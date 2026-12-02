@@ -62,7 +62,13 @@ var (
 	paneTitle        = lipgloss.NewStyle().Foreground(ui.Muted).Bold(true)
 	paneTitleOn      = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
 	dimSelected      = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#22313F"))
+	markedRow        = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color(markedDefault))
+	dimMarked        = lipgloss.NewStyle().Foreground(lipgloss.Color("#DCE3EA")).Background(lipgloss.Color("#1C2A36"))
 )
+
+// markedDefault is the multi-selected row background for the default accent
+// (other accents derive it with ui.Darken).
+const markedDefault = "#1B415F"
 
 func init() { ui.OnAccent(applyAccentStyles) }
 
@@ -88,6 +94,11 @@ func applyAccentStyles() {
 	}
 	bandFill = bandFill.Background(lipgloss.Color(band))
 	bandEdge = bandEdge.Background(lipgloss.Color(band))
+	marked := markedDefault
+	if !strings.EqualFold(string(a), ui.DefaultAccent) {
+		marked = ui.Darken(string(a), 0.5)
+	}
+	markedRow = markedRow.Background(lipgloss.Color(marked))
 }
 
 type pane int
@@ -1033,6 +1044,14 @@ func (m Model) selStyle(p pane) lipgloss.Style {
 	return dimSelected
 }
 
+// markedStyle returns the multi-selected row style depending on whether the pane has focus.
+func (m Model) markedStyle(p pane) lipgloss.Style {
+	if m.focus == p {
+		return markedRow
+	}
+	return dimMarked
+}
+
 // treeCell renders tree row slot with width w.
 func (m Model) treeCell(slot, w int) string {
 	idx := m.toffset + slot
@@ -1194,14 +1213,22 @@ func (m Model) listCell(slot, w int) string {
 		cols += "  " + padRight(date, dw-2)
 	}
 
+	marked := m.isMarked(e.Name) && !e.Parent
 	lead := " "
-	if m.isMarked(e.Name) && !e.Parent {
+	if marked {
 		lead = "✓"
 	}
 	var line string
-	if idx == m.cursor {
+	switch {
+	case idx == m.cursor:
 		line = m.selStyle(paneList).Render(padRight(padRight(lead+icon+name, nw)+cols, w))
-	} else {
+	case marked:
+		st := m.markedStyle(paneList)
+		if m.isCut(e.Name) {
+			st = st.Italic(true)
+		}
+		line = st.Render(padRight(padRight(lead+icon+name, nw)+cols, w))
+	default:
 		var ns string
 		switch {
 		case m.isCut(e.Name):

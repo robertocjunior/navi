@@ -171,3 +171,38 @@ func TestCtrlCDoesNotQuitAndCtrlQQuits(t *testing.T) {
 		t.Error("Ctrl+Q did not quit")
 	}
 }
+
+func TestMarkedRowHighlight(t *testing.T) {
+	d := mkTree(t)
+	m := sized(New(d), 120, 30)
+	lw := m.listWidth()
+
+	alphaIdx := IndexOf(m.entries, "alpha")
+	betaIdx := IndexOf(m.entries, "beta")
+	m.cursor = alphaIdx
+	unmarkedCell := m.listCell(betaIdx, lw)
+
+	// Shift+Down marks alpha and beta, leaving cursor on beta and alpha as non-cursor marked row.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyShiftDown})
+	if m.cursor != betaIdx || !m.marked["alpha"] || !m.marked["beta"] {
+		t.Fatalf("unexpected selection state: cursor=%d marked=%v", m.cursor, m.marked)
+	}
+	markedCell := m.listCell(alphaIdx, lw)
+	if markedCell == unmarkedCell {
+		t.Error("marked non-cursor row rendered identically to unmarked row")
+	}
+	wantPlain := ansi.Strip(m.listCell(alphaIdx, lw))
+	if !strings.HasPrefix(wantPlain, "✓") {
+		t.Errorf("marked row missing checkmark prefix: %q", wantPlain)
+	}
+	if got := ansi.StringWidth(markedCell); got != lw {
+		t.Errorf("marked row width = %d, want %d", got, lw)
+	}
+	if got := m.markedStyle(paneList).GetBackground(); got != markedRow.GetBackground() {
+		t.Errorf("focused markedStyle background = %v, want %v", got, markedRow.GetBackground())
+	}
+	m.focus = paneTree
+	if got := m.markedStyle(paneList).GetBackground(); got != dimMarked.GetBackground() {
+		t.Errorf("unfocused markedStyle background = %v, want %v", got, dimMarked.GetBackground())
+	}
+}
