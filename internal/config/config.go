@@ -107,6 +107,9 @@ func Path() string {
 	return filepath.Join(d, "config.json")
 }
 
+// maxConfigFile bounds how much of config.json is read.
+const maxConfigFile = 256 << 10
+
 // Load reads the settings from path. A missing file returns the defaults
 // without error; fields absent from the file keep their defaults.
 func Load(path string) (Config, error) {
@@ -114,7 +117,7 @@ func Load(path string) (Config, error) {
 	if path == "" {
 		return c, nil
 	}
-	b, err := os.ReadFile(path)
+	b, err := readRegularFile(path, maxConfigFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return c, nil
 	}

@@ -44,23 +44,26 @@ func (m Model) WithPinsPath(path string) Model {
 	if err != nil {
 		return m
 	}
-	return m.withPins(pins)
+	return m.withPins(pins, false)
 }
 
-// withPins replaces the pinned list, keeping m.tcursor anchored to the same
-// tree node when the sidebar cursor is in the folder tree.
-func (m Model) withPins(pins []string) Model {
+// withPins replaces the pinned list, keeping m.tcursor (and viewport scroll)
+// anchored to the same tree node when the sidebar cursor is in the folder tree.
+func (m Model) withPins(pins []string, expand bool) Model {
 	oldCount := m.pinHeaderCount()
 	r, wasValid := m.sideRowAt(m.tcursor)
 
 	m.nav.pins = config.NormalizePins(pins)
-	if len(m.nav.pins) == 0 {
+	if len(m.nav.pins) == 0 || expand {
 		m.nav.pinsCollapsed = false
 	}
-	newCount := m.pinHeaderCount()
+	delta := m.pinHeaderCount() - oldCount
 
-	if wasValid && r.kind == sideTree {
-		m.tcursor += newCount - oldCount
+	if wasValid && r.kind == sideTree && delta != 0 {
+		m.tcursor += delta
+		if m.toffset > 0 {
+			m.toffset = max(m.toffset+delta, 0)
+		}
 	}
 	m.fix()
 	return m
@@ -151,9 +154,10 @@ func pinLabel(path string, all []string) string {
 	if base == "" || base == "." || base == string(filepath.Separator) {
 		return path
 	}
+	cleanBase := ui.Sanitize(base)
 	dups := 0
 	for _, p := range all {
-		if filepath.Base(p) == base {
+		if ui.Sanitize(filepath.Base(p)) == cleanBase {
 			dups++
 		}
 	}
@@ -184,16 +188,20 @@ func (m Model) togglePin(path string) Model {
 }
 
 func (m Model) pinPath(path string) Model {
-	clean := filepath.Clean(path)
-	if !filepath.IsAbs(clean) {
+	if !config.ValidPinPath(path) {
+		m.msg, m.msgErr = i18n.T("nav.pins.invalid_path"), true
 		return m
 	}
+	clean := filepath.Clean(path)
 	if m.isPinned(clean) {
 		return m
 	}
+	if len(m.nav.pins) >= config.MaxPins {
+		m.msg, m.msgErr = i18n.T("nav.pins.limit", "max", config.MaxPins), true
+		return m
+	}
 	pins := append(append([]string(nil), m.nav.pins...), clean)
-	m = m.withPins(pins)
-	m.nav.pinsCollapsed = false
+	m = m.withPins(pins, true)
 	m.msg, m.msgErr = i18n.T("nav.pins.pinned", "name", ui.Sanitize(pinLabel(clean, m.nav.pins))), false
 	m.savePins()
 	return m
@@ -216,16 +224,21 @@ func (m Model) unpinPath(path string) Model {
 	if len(m.nav.pins) == 0 {
 		m.nav.pinsCollapsed = false
 	}
-	newCount := m.pinHeaderCount()
+	delta := m.pinHeaderCount() - oldCount
 
 	switch {
 	case curOK && curRow.kind == sideTree:
-		m.tcursor += newCount - oldCount
+		m.tcursor += delta
+		if m.toffset > 0 {
+			m.toffset = max(m.toffset+delta, 0)
+		}
 	case curOK && curRow.kind == sidePin:
 		if len(m.nav.pins) == 0 {
 			node := m.tree.Reveal(m.dir)
 			m.trows = m.tree.Rows(m.dir)
 			m.tcursor = indexNode(m.trows, node)
+		} else if idx < curRow.pinIdx {
+			m.tcursor--
 		} else if curRow.pinIdx >= len(m.nav.pins) {
 			m.tcursor = len(m.nav.pins) // last remaining pin (index 1..len)
 		}
@@ -263,11 +276,14 @@ func (m Model) togglePinsCollapsed() Model {
 	curRow, curOK := m.sideRowAt(m.tcursor)
 
 	m.nav.pinsCollapsed = !m.nav.pinsCollapsed
-	newCount := m.pinHeaderCount()
+	delta := m.pinHeaderCount() - oldCount
 
 	switch {
 	case curOK && curRow.kind == sideTree:
-		m.tcursor += newCount - oldCount
+		m.tcursor += delta
+		if m.toffset > 0 {
+			m.toffset = max(m.toffset+delta, 0)
+		}
 	case curOK && curRow.kind == sidePin && m.nav.pinsCollapsed:
 		m.tcursor = 0 // jump to Pinned header
 	}
@@ -312,7 +328,7 @@ func (m Model) openPin(pinIdx int) Model {
 		m.fix()
 		return m
 	}
-	if p != m.dir {
+	if p != m.dir || m.searching() {
 		m = m.navigate(p, "", false)
 	}
 	if !m.nav.pinsCollapsed && sideIdx < m.pinHeaderCount()-1 {
@@ -357,7 +373,7 @@ func (m Model) sideSelect(idx, dir int) Model {
 		return m.openPin(r.pinIdx)
 	case sideTree:
 		m.tcursor = idx
-		if r.node.Path == m.dir {
+		if r.node.Path == m.dir && !m.searching() {
 			m.fix()
 			return m
 		}

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,17 +46,12 @@ func ReadLastDir(path string) string {
 	if path == "" {
 		return ""
 	}
-	f, err := os.Open(path)
+	b, err := readRegularFile(path, maxLastDir)
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxLastDir+1))
-	if err != nil || len(b) > maxLastDir {
-		return ""
-	}
 	dir := strings.TrimRight(string(b), "\r\n")
-	if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\x00\n") {
+	if !filepath.IsAbs(dir) || hasUnsafePathRune(dir) {
 		return ""
 	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {

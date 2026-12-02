@@ -406,6 +406,7 @@ func (m Model) treeToggle(idx int) Model {
 	}
 	switch r.kind {
 	case sidePinHeader:
+		m.tcursor = idx
 		return m.togglePinsCollapsed()
 	case sidePin:
 		return m.openPin(r.pinIdx)

@@ -25,6 +25,8 @@
   "nav.pins.title": "Fixados",
   "nav.pins.pinned": "fixado: {name}",
   "nav.pins.unpinned": "desafixado: {name}",
+  "nav.pins.invalid_path": "não é possível fixar uma pasta com caracteres de controle no caminho",
+  "nav.pins.limit": "limite máximo de {max} pastas fixadas atingido",
   "nav.menu.pin": "Fixar na barra lateral",
   "nav.menu.unpin": "Desafixar da barra lateral",
   "nav.menu.pin_folder": "Fixar esta pasta",

@@ -50,7 +50,7 @@ func run() int {
 	// alternate screen would hide them).
 	defer func() {
 		for _, w := range warnings {
-			fmt.Fprintln(os.Stderr, "navi:", w)
+			fmt.Fprintln(os.Stderr, "navi:", ui.Sanitize(w))
 		}
 	}()
 
@@ -58,7 +58,7 @@ func run() int {
 
 	opts, err := cli.Parse(os.Args[1:])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "navi:", err)
+		fmt.Fprintln(os.Stderr, "navi:", ui.Sanitize(err.Error()))
 		fmt.Fprint(os.Stderr, "\n", cli.Usage(cfgPath))
 		return 2
 	}
@@ -81,7 +81,7 @@ func run() int {
 	if opts.Config {
 		p := tea.NewProgram(settings.New(cfgPath, cfg, loadErr), tea.WithAltScreen(), tea.WithMouseCellMotion())
 		if _, err := p.Run(); err != nil {
-			fmt.Fprintln(os.Stderr, "navi:", i18n.T("cli.error", "error", err))
+			fmt.Fprintln(os.Stderr, "navi:", ui.Sanitize(i18n.T("cli.error", "error", err)))
 			return 1
 		}
 		return 0
@@ -89,7 +89,7 @@ func run() int {
 	if opts.Update {
 		p := tea.NewProgram(updater.New(version, codename, updater.DefaultService(version)), tea.WithAltScreen(), tea.WithMouseCellMotion())
 		if _, err := p.Run(); err != nil {
-			fmt.Fprintln(os.Stderr, "navi:", i18n.T("cli.error", "error", err))
+			fmt.Fprintln(os.Stderr, "navi:", ui.Sanitize(i18n.T("cli.error", "error", err)))
 			return 1
 		}
 		return 0
@@ -110,7 +110,7 @@ func run() int {
 		CachePath:    config.UpdateCheckPath(),
 	}), tea.WithAltScreen(), mouse).Run()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "navi:", i18n.T("cli.error", "error", err))
+		fmt.Fprintln(os.Stderr, "navi:", ui.Sanitize(i18n.T("cli.error", "error", err)))
 		return 1
 	}
 	if cfg.StartDir == "last" {

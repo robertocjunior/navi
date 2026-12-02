@@ -222,3 +222,94 @@ func TestPinsContextMenusAndMouseClick(t *testing.T) {
 		t.Fatalf("expected root to be pinned via folder menu, pins=%v", m.Pins())
 	}
 }
+
+func TestPinsAddWhileCollapsedKeepsTreeCursorAndSkipsSep(t *testing.T) {
+	root, alpha, beta, pinsFile := setupPinsFixture(t)
+	m := New(root).WithPinsPath(pinsFile)
+	m.width, m.height = 100, 24
+	m = m.pinPath(alpha)
+	m = m.togglePinsCollapsed()
+	if !m.nav.pinsCollapsed {
+		t.Fatal("expected pinsCollapsed=true")
+	}
+
+	// Place cursor on a tree node while collapsed.
+	treeSideIdx := m.pinHeaderCount() + 1
+	if treeSideIdx >= m.sideLen() {
+		treeSideIdx = m.pinHeaderCount()
+	}
+	rBefore, ok := m.sideRowAt(treeSideIdx)
+	if !ok || rBefore.kind != sideTree {
+		t.Fatalf("expected tree row at %d, got %+v", treeSideIdx, rBefore)
+	}
+	m.tcursor = treeSideIdx
+
+	// Pinning beta expands the section and must keep m.tcursor on the same tree node.
+	m = m.pinPath(beta)
+	if m.nav.pinsCollapsed {
+		t.Fatal("expected pinPath to expand pins section")
+	}
+	rAfter, ok := m.sideRowAt(m.tcursor)
+	if !ok || rAfter.kind != sideTree || rAfter.node != rBefore.node {
+		t.Fatalf("expected cursor to stay on tree node %v, got %+v (tcursor=%d)", rBefore.node.Path, rAfter, m.tcursor)
+	}
+}
+
+func TestPinsOpenCurrentDirExitsActiveSearch(t *testing.T) {
+	root, _, _, pinsFile := setupPinsFixture(t)
+	m := New(root).WithPinsPath(pinsFile)
+	m.width, m.height = 100, 24
+	m = m.pinPath(root)
+
+	// Simulate an active search in root.
+	m.search = &searchState{query: "readme", active: true}
+	if !m.searching() {
+		t.Fatal("expected searching()=true")
+	}
+
+	m = m.openPin(0)
+	if m.searching() {
+		t.Fatal("expected openPin on current dir to exit active search")
+	}
+	if IndexOf(m.entries, "alpha") < 0 {
+		t.Fatal("expected normal directory listing restored after exiting search")
+	}
+}
+
+func TestPinsClickHeaderArrowWhenScrolledStaysAtTop(t *testing.T) {
+	root, alpha, _, pinsFile := setupPinsFixture(t)
+	m := New(root).WithPinsPath(pinsFile)
+	m.width, m.height = 100, 10
+	m = m.pinPath(alpha)
+
+	// Move cursor to bottom of tree, then scroll viewport back to top.
+	m.tcursor = m.sideLen() - 1
+	m.toffset = 0
+
+	// Toggle via treeToggle(0) (same path as clicking treeArrowID(0)).
+	m = m.treeToggle(0)
+	if m.tcursor != 0 || m.toffset != 0 || !m.nav.pinsCollapsed {
+		t.Fatalf("expected tcursor=0 toffset=0 collapsed=true, got tcursor=%d toffset=%d collapsed=%v",
+			m.tcursor, m.toffset, m.nav.pinsCollapsed)
+	}
+}
+
+func TestPinsUnpinEarlierItemKeepsCursorOnSamePin(t *testing.T) {
+	root, alpha, beta, pinsFile := setupPinsFixture(t)
+	gamma := filepath.Join(root, "gamma")
+	if err := os.MkdirAll(gamma, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := New(root).WithPinsPath(pinsFile)
+	m = m.pinPath(alpha).pinPath(beta).pinPath(gamma)
+	m.tcursor = 2 // beta
+
+	m = m.unpinPath(alpha)
+	if m.tcursor != 1 {
+		t.Fatalf("expected cursor to follow beta to index 1, got %d", m.tcursor)
+	}
+	r, ok := m.sideRowAt(m.tcursor)
+	if !ok || r.kind != sidePin || m.nav.pins[r.pinIdx] != beta {
+		t.Fatalf("expected cursor on beta, got %+v", r)
+	}
+}

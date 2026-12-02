@@ -3,14 +3,19 @@ package config
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-// maxPinsFile bounds how much of pins.json is read.
-const maxPinsFile = 256 << 10
+const (
+	// maxPinsFile bounds how much of pins.json is read or written.
+	maxPinsFile = 256 << 10
+
+	// MaxPins caps the number of pinned folders to prevent UI/CPU DoS.
+	MaxPins = 100
+)
 
 type pinsFile struct {
 	Pins []string `json:"pins"`
@@ -25,20 +30,39 @@ func PinsPath() string {
 	return filepath.Join(d, "pins.json")
 }
 
-// NormalizePins cleans, validates and deduplicates a list of pinned folder paths,
-// preserving their order. Invalid entries (relative paths or paths with control
-// characters like NUL or newlines) are dropped.
+// hasUnsafePathRune reports whether s is invalid UTF-8 or contains C0/C1
+// control characters or invisible/bidirectional formatting characters.
+func hasUnsafePathRune(s string) bool {
+	if !utf8.ValidString(s) {
+		return true
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == 0x180E {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidPinPath reports whether p is a valid absolute path safe to persist as a
+// pinned folder (no control, invisible, or bidirectional characters).
+func ValidPinPath(p string) bool {
+	if p == "" || !filepath.IsAbs(p) || hasUnsafePathRune(p) {
+		return false
+	}
+	return true
+}
+
+// NormalizePins cleans, validates, deduplicates and caps a list of pinned
+// folder paths, preserving their order.
 func NormalizePins(pins []string) []string {
 	if len(pins) == 0 {
 		return nil
 	}
-	seen := make(map[string]bool, len(pins))
-	out := make([]string, 0, len(pins))
+	seen := make(map[string]bool, min(len(pins), MaxPins))
+	out := make([]string, 0, min(len(pins), MaxPins))
 	for _, p := range pins {
-		if p == "" || strings.ContainsAny(p, "\x00\n\r") {
-			continue
-		}
-		if !filepath.IsAbs(p) {
+		if !ValidPinPath(p) {
 			continue
 		}
 		p = filepath.Clean(p)
@@ -47,6 +71,9 @@ func NormalizePins(pins []string) []string {
 		}
 		seen[p] = true
 		out = append(out, p)
+		if len(out) >= MaxPins {
+			break
+		}
 	}
 	if len(out) == 0 {
 		return nil
@@ -59,20 +86,12 @@ func LoadPins(path string) ([]string, error) {
 	if path == "" {
 		return nil, nil
 	}
-	f, err := os.Open(path)
+	b, err := readRegularFile(path, maxPinsFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxPinsFile+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxPinsFile {
-		return nil, errors.New("config: pins file too large")
 	}
 	var pf pinsFile
 	if err := json.Unmarshal(b, &pf); err != nil {
@@ -94,5 +113,9 @@ func SavePins(path string, pins []string) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, append(b, '\n'))
+	data := append(b, '\n')
+	if len(data) > maxPinsFile {
+		return errors.New("config: pins file too large")
+	}
+	return writeAtomic(path, data)
 }

@@ -25,6 +25,8 @@
   "nav.pins.title": "Pinned",
   "nav.pins.pinned": "Pinned: {name}",
   "nav.pins.unpinned": "Unpinned: {name}",
+  "nav.pins.invalid_path": "Cannot pin a folder with unsafe control characters in its path",
+  "nav.pins.limit": "Maximum of {max} pinned folders reached",
   "nav.menu.pin": "Pin to sidebar",
   "nav.menu.unpin": "Unpin from sidebar",
   "nav.menu.pin_folder": "Pin this folder",
