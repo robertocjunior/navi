@@ -113,7 +113,7 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "navi:", ui.Sanitize(i18n.T("cli.error", "error", err)))
 		return 1
 	}
-	if cfg.StartDir == "last" {
+	if config.Get().StartDir == "last" {
 		if m, ok := final.(app.Model); ok && m.Dir() != "" {
 			if err := config.WriteLastDir(config.LastDirPath(), m.Dir()); err != nil {
 				warnings = append(warnings, i18n.T("config.last_dir_failed", "error", err))

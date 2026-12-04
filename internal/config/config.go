@@ -145,10 +145,14 @@ func Save(path string, c Config) error {
 // writeAtomic writes data to path through a temporary file in the same
 // directory (mode 0600) and a rename, creating the directory with mode 0700.
 func writeAtomic(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".navi-*.tmp")
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() && fi.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(dir, 0o700)
+	}
+	tmp, err := os.CreateTemp(dir, ".navi-*.tmp")
 	if err != nil {
 		return err
 	}

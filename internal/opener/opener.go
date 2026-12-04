@@ -54,18 +54,34 @@ var dangerousExt = map[string]bool{
 	// themes and search connectors (can leak NTLM credentials)
 	".theme": true, ".themepack": true, ".deskthemepack": true,
 	".search-ms": true, ".searchconnector-ms": true,
-	// Office add-ins and Access executables (macros without Protected View)
+	// Office add-ins, macro-enabled formats and Access executables
 	".xll": true, ".xlam": true, ".ppam": true, ".mde": true, ".accde": true, ".ade": true, ".adp": true,
-	// other handlers that run code
+	".docm": true, ".xlsm": true, ".pptm": true, ".dotm": true, ".xltm": true, ".potm": true,
+	// other handlers, scriptlets and libraries that run code
 	".hlp": true, ".mmc": true, ".shb": true, ".shs": true, ".vb": true, ".jnlp": true,
+	".wsc": true, ".ps2": true, ".ps2xml": true, ".dll": true, ".ocx": true,
+}
+
+// baseComponent returns the final path component of name, splitting on both
+// POSIX '/' and Windows '\' separators.
+func baseComponent(name string) string {
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		return name[i+1:]
+	}
+	return name
 }
 
 // IsDangerousOnWindows reports whether opening name on Windows would run code.
-// Trailing dots and spaces are stripped first because Win32 removes them from
-// file names ("a.exe." opens "a.exe").
+// NTFS Alternate Data Stream suffixes (":...") and trailing dots/spaces are
+// stripped first because Win32 strips them ("a.exe::$DATA" or "a.exe." opens
+// "a.exe").
 func IsDangerousOnWindows(name string) bool {
-	name = strings.TrimRight(name, ". ")
-	return dangerousExt[strings.ToLower(filepath.Ext(name))]
+	base := baseComponent(name)
+	if i := strings.IndexByte(base, ':'); i >= 0 {
+		base = base[:i]
+	}
+	base = strings.TrimRight(base, ". ")
+	return dangerousExt[strings.ToLower(filepath.Ext(base))]
 }
 
 // Errors returned by this package (match with errors.Is).
@@ -156,14 +172,31 @@ func OpenOnWindows(ctx context.Context, path string) error {
 	if IsDangerousOnWindows(path) {
 		return ErrDangerous
 	}
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	fi, err := os.Stat(realPath)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return ErrBadPath
+	}
+	if IsDangerousOnWindows(realPath) {
+		return ErrDangerous
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	out, err := exec.CommandContext(ctx, "/usr/bin/wslpath", "-w", path).Output()
+	out, err := exec.CommandContext(ctx, "/usr/bin/wslpath", "-w", realPath).Output()
 	if err != nil {
 		return fmt.Errorf("wslpath: %w", err)
 	}
 	winPath := strings.TrimRight(string(out), "\r\n")
+	if IsDangerousOnWindows(baseComponent(winPath)) {
+		return ErrDangerous
+	}
 
 	return runPS(ctx, psOpenScript, winPath)
 }

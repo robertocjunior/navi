@@ -261,16 +261,24 @@ func (m Model) confirmRename() Model {
 		}
 		m.clip = &clipboard{mode: m.clip.mode, paths: paths}
 	}
+	m = m.renamePins(r.path, dst)
 	m.tree.Reload()
 	focus := name
 	if m.searching() { // in the results, the item stays in the list with its new name
+		var entries []Entry
 		for i := range m.entries {
 			if filepath.Join(m.dir, m.entries[i].Name) == r.path {
 				if rel, err := filepath.Rel(m.dir, dst); err == nil {
-					m.entries[i].Name = rel
+					if entries == nil {
+						entries = append([]Entry(nil), m.entries...)
+					}
+					entries[i].Name = rel
 					focus = rel
 				}
 			}
+		}
+		if entries != nil {
+			m.entries = entries
 		}
 	}
 	m = m.refreshList(focus)

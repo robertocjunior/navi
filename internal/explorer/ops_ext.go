@@ -15,11 +15,9 @@ type opsState struct {
 	undoing bool        // undo in progress
 }
 
-// opsHelp: extra help lines (F1). Only 2 lines: the base help already takes
-// 38 of 40 lines. Cells are i18n keys; the help renderer must pass every
-// cell through i18n.T (literal key names are returned unchanged).
+// opsHelp: extra help lines (F1). Delete / Shift+Delete are already listed in
+// the base help (help.go), so only F7 / Ctrl+Z live here.
 var opsHelp = [][2]string{
-	{"ops.help.trash_key", "ops.help.trash"},
 	{"ops.help.new_folder_key", "ops.help.new_folder"},
 }
 

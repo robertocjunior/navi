@@ -191,7 +191,7 @@ func (m *Model) applyColorPicker() {
 				return
 			}
 			*f.s(&m.cfg) = sel
-			m.bufs[f.key] = sel
+			m.setBuf(f.key, sel)
 		}
 	}
 	m.picker.open = false

@@ -62,3 +62,9 @@ func lchtimesAt(root *os.Root, _ string, rel string, t time.Time) error {
 func openNoFollow(p string) (*os.File, error) {
 	return os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 }
+
+// openNonBlock opens p for reading without blocking on a FIFO or device so the
+// caller can immediately inspect Stat() and reject non-regular files.
+func openNonBlock(p string) (*os.File, error) {
+	return os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+}

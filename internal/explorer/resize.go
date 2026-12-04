@@ -62,7 +62,9 @@ func (m Model) sepDragMouse(e tea.MouseMsg) (Model, tea.Cmd, bool) {
 			m.sepDrag = nil
 			return m, nil, false
 		}
-		d.moved = true
+		cp := *d
+		cp.moved = true
+		m.sepDrag = &cp
 		m.sidePct = m.pctForX(e.X)
 		m.sepHover = true
 		return m, nil, true

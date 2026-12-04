@@ -117,8 +117,18 @@ func (m Model) sysMenu(path string, isDir bool, targets []string) []menuItemDef 
 
 func (m Model) copyPathShortcut() (Model, tea.Cmd) {
 	var targets []string
-	if m.focus == paneTree && m.tcursor >= 0 && m.tcursor < len(m.trows) {
-		targets = []string{m.trows[m.tcursor].Path}
+	if m.focus == paneTree {
+		if r, ok := m.sideRowAt(m.tcursor); ok {
+			switch r.kind {
+			case sidePin:
+				targets = []string{m.nav.pins[r.pinIdx]}
+			case sideTree:
+				targets = []string{r.node.Path}
+			}
+		}
+		if len(targets) == 0 {
+			targets = []string{m.dir}
+		}
 	} else {
 		targets = m.targets()
 		if len(targets) == 0 {

@@ -682,3 +682,59 @@ func TestColorPickerCtrlSAppliesAndSaves(t *testing.T) {
 		t.Fatalf("saved file has %q (err %v), want %q", saved.AccentColor, err, want)
 	}
 }
+
+func TestDiscardRevertsLanguagePreview(t *testing.T) {
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	i18n.SetLanguage("en")
+	c := config.Defaults()
+	c.Language = "en"
+	m := New(filepath.Join(t.TempDir(), "c.json"), c, nil)
+	m = focusOn(t, m, "language")
+	for i := 0; i < 3 && i18n.Language() != "pt-BR"; i++ {
+		m = press(m, "right")
+	}
+	if i18n.Language() != "pt-BR" {
+		t.Fatalf("expected preview pt-BR, got %q", i18n.Language())
+	}
+	// Request quit -> discard dialog -> confirm discard
+	m = press(m, "esc")
+	if m.dialog != dialogDiscard {
+		t.Fatalf("expected dialogDiscard, got %v", m.dialog)
+	}
+	m = press(m, "y")
+	if !m.Done() {
+		t.Fatal("expected Done()=true after discard")
+	}
+	if got := i18n.Language(); got != "en" {
+		t.Fatalf("i18n language after discard = %q, want %q", got, "en")
+	}
+}
+
+func TestSettingsBufsValueSemantics(t *testing.T) {
+	m := newPanel(t, 80, 24)
+	m = focusOn(t, m, "editor")
+	before := m
+	beforeVal := before.bufs["editor"]
+
+	next := press(m, "x")
+	if before.bufs["editor"] != beforeVal {
+		t.Fatalf("editBuffer mutated previous model's bufs: got %q, want %q", before.bufs["editor"], beforeVal)
+	}
+	if next.bufs["editor"] == beforeVal {
+		t.Fatalf("editBuffer did not update next model's bufs")
+	}
+
+	// Color picker apply must also preserve previous model's bufs.
+	m2 := focusOn(t, newPanel(t, 80, 24), "accent_color")
+	m2 = press(m2, "space")
+	m2 = press(m2, "right")
+	snap := m2
+	snapVal := snap.bufs["accent_color"]
+	applied := press(m2, "enter")
+	if snap.bufs["accent_color"] != snapVal {
+		t.Fatalf("applyColorPicker mutated previous model's bufs: got %q, want %q", snap.bufs["accent_color"], snapVal)
+	}
+	if applied.bufs["accent_color"] == snapVal {
+		t.Fatalf("applyColorPicker did not update applied model's bufs")
+	}
+}

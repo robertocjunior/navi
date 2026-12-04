@@ -124,7 +124,7 @@ func Extract(ctx context.Context, archivePath, destDir string, newFolder bool, l
 	if format == None {
 		return res, ErrUnsupported
 	}
-	af, err := os.Open(archivePath)
+	af, err := openNonBlock(archivePath)
 	if err != nil {
 		return res, err
 	}

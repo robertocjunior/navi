@@ -62,7 +62,7 @@ func ReadLastDir(path string) string {
 
 // WriteLastDir stores dir in path (file 0600, directory 0700).
 func WriteLastDir(path, dir string) error {
-	if path == "" || !filepath.IsAbs(dir) {
+	if path == "" || !filepath.IsAbs(dir) || hasUnsafePathRune(dir) {
 		return os.ErrInvalid
 	}
 	return writeAtomic(path, []byte(dir+"\n"))

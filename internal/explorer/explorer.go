@@ -237,7 +237,7 @@ func (m Model) SetUpdateAvailable(tag string) Model {
 }
 
 // ApplyConfig reapplies settings that affect the explorer's display and sorting.
-func (m Model) ApplyConfig(cfg config.Config) Model {
+func (m Model) ApplyConfig(cfg config.Config) (Model, tea.Cmd) {
 	focus := ""
 	if m.cursor >= 0 && m.cursor < len(m.entries) && !m.entries[m.cursor].Parent {
 		focus = m.entries[m.cursor].Name
@@ -256,7 +256,8 @@ func (m Model) ApplyConfig(cfg config.Config) Model {
 	}
 	m.nav.sortDesc = cfg.SortDesc
 	m.tree.Reload()
-	return m.refreshList(focus)
+	m = m.refreshList(focus)
+	return m.navPost(nil)
 }
 
 // ---------- navigation ----------

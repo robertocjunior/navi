@@ -303,3 +303,66 @@ func TestQAV05NoNetworkOffersRetryAndCloses(t *testing.T) {
 		t.Error("Esc did not close the error popup")
 	}
 }
+
+func TestQAV05UpdaterLayoutBoundsNarrowAndShort(t *testing.T) {
+	sizes := [][2]int{{20, 6}, {20, 10}, {30, 8}}
+	states := []struct {
+		name  string
+		setup func(m Model) Model
+	}{
+		{"checking", func(m Model) Model { m.state = stateChecking; return m }},
+		{"up_to_date", func(m Model) Model {
+			m.state = stateUpToDate
+			m.release = Release{TagName: "v0.5.0", Codename: "Link"}
+			return m
+		}},
+		{"dev", func(m Model) Model { m.state = stateDev; return m }},
+		{"available", func(m Model) Model {
+			m.state = stateAvailable
+			m.release = Release{TagName: "v0.6.0", Codename: "Link"}
+			return m
+		}},
+		{"installing", func(m Model) Model {
+			m.state = stateInstalling
+			m.stage = StageDownloading
+			m.release = Release{TagName: "v0.6.0", Codename: "Link"}
+			return m
+		}},
+		{"done", func(m Model) Model {
+			m.state = stateDone
+			m.release = Release{TagName: "v0.6.0", Codename: "Link"}
+			m.installedPath = "/usr/local/bin/navi"
+			return m
+		}},
+		{"error_check", func(m Model) Model {
+			m.state = stateError
+			m.errDuringCheck = true
+			m.err = fmt.Errorf("could not reach server because of a very long error description")
+			return m
+		}},
+		{"error_install", func(m Model) Model {
+			m.state = stateError
+			m.errDuringCheck = false
+			m.err = fmt.Errorf("permission denied writing to /usr/local/bin/navi")
+			return m
+		}},
+	}
+
+	for _, sz := range sizes {
+		w, h := sz[0], sz[1]
+		for _, st := range states {
+			m := st.setup(New("v0.5.0", "Link", &fakeService{}))
+			tm, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+			out := tm.View()
+			lines := strings.Split(out, "\n")
+			if len(lines) > h {
+				t.Errorf("%dx%d %s: height=%d > %d\n%s", w, h, st.name, len(lines), h, ansi.Strip(out))
+			}
+			for i, line := range lines {
+				if lw := ansi.StringWidth(line); lw > w {
+					t.Errorf("%dx%d %s line %d: width=%d > %d (%q)", w, h, st.name, i, lw, w, ansi.Strip(line))
+				}
+			}
+		}
+	}
+}

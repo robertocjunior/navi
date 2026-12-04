@@ -43,12 +43,24 @@ func takeOpen(m2 Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	return m2, tea.Batch(cmd, m2.openCmd(path))
 }
 
+// isDangerousPath reports whether path or its symlink target is dangerous to
+// execute on Windows.
+func isDangerousPath(path string) bool {
+	if opener.IsDangerousOnWindows(path) {
+		return true
+	}
+	if realPath, err := filepath.EvalSymlinks(path); err == nil && opener.IsDangerousOnWindows(realPath) {
+		return true
+	}
+	return false
+}
+
 // openCmd: on WSL it tries the Windows default app (async) unless the
 // open_with_windows setting is off; otherwise (and outside WSL) the editor.
 func (m *Model) openCmd(path string) tea.Cmd {
 	name := ui.Sanitize(filepath.Base(path))
 	wsl := isWSL() && config.Get().OpenWithWindows
-	if wsl && !opener.IsDangerousOnWindows(path) {
+	if wsl && !isDangerousPath(path) {
 		m.msg, m.msgErr = i18n.T("status.opening_windows", "name", name), false
 		return func() tea.Msg {
 			return winOpenedMsg{path: path, err: openOnWindows(context.Background(), path)}
@@ -80,7 +92,11 @@ func (m Model) handleOpenResult(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		cmd := m.editorCmd(r.path)
 		if cmd != nil {
-			m.msg, m.msgErr = i18n.T("status.windows_failed", "err", ui.Sanitize(r.err.Error())), true
+			if errors.Is(r.err, opener.ErrDangerous) {
+				m.msg, m.msgErr = i18n.T("status.unsafe_windows_exe"), false
+			} else {
+				m.msg, m.msgErr = i18n.T("status.windows_failed", "err", ui.Sanitize(r.err.Error())), true
+			}
 		}
 		return m, cmd
 	case editorDoneMsg:

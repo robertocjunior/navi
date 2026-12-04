@@ -24,6 +24,7 @@
   "update.failed": "Falha na atualização",
   "update.hints_close": "Enter / Esc Fechar",
   "update.hints_prompt": "←→ Selecionar · Enter Confirmar · S/N · Esc Cancelar",
+  "update.hints_retry": "←→ Selecionar · Enter Confirmar · R Tentar · Esc Fechar",
   "update.hints_wait": "Esc Cancelar",
   "update.installed_at": "Instalado em: {path}",
   "update.installing": "Instalando {version}…",

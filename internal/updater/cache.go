@@ -54,6 +54,12 @@ func readCache(path string) (cachedCheck, bool) {
 	if json.Unmarshal(b, &c) != nil {
 		return cachedCheck{}, false
 	}
+	if c.Release.TagName != "" && !tagRe.MatchString(c.Release.TagName) {
+		return cachedCheck{}, false
+	}
+	if !codenameRe.MatchString(c.Release.Codename) {
+		c.Release.Codename = ""
+	}
 	return c, true
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/robertocjunior/navi/internal/i18n"
+	"github.com/robertocjunior/navi/internal/ui"
 )
 
 // Options are the command-line options.
@@ -21,6 +22,8 @@ type Options struct {
 func Usage(configPath string) string {
 	if configPath == "" {
 		configPath = i18n.T("cli.no_config_path")
+	} else {
+		configPath = ui.Sanitize(configPath)
 	}
 	return i18n.T("cli.usage", "path", configPath) + "\n"
 }

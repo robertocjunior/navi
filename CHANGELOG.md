@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-04
+
+Codename: **master_sword**. Security and stability release: update if you use 1.2.1 or earlier.
+
+### Security
+- On WSL, opening a file with Windows now resolves symbolic links before checking the extension, verifies the target is a regular file, and re-checks the resolved Windows path returned by `wslpath -w`, preventing a benign-looking symlink (such as `README.txt -> payload.bat`) from executing dangerous files on the Windows host. Also strips NTFS Alternate Data Stream suffixes (`:...`) and blocks macro-enabled Office formats (`.docm`, `.xlsm`, `.pptm`, `.dotm`, `.xltm`, `.potm`) and Windows scriptlets/libraries (`.wsc`, `.ps2`, `.ps2xml`, `.dll`, `.ocx`).
+- Validated cached updater release tags and codenames against strict patterns and sanitized version strings rendered in all updater states (`installing`, `done`, etc.) to prevent terminal escape injection from a tampered cache file.
+- Opened archives with `O_NONBLOCK` in `archive.Extract` before validating `IsRegular()`, preventing a FIFO named like an archive from blocking extraction indefinitely.
+- Sanitized the configuration path printed in `navi --help` / CLI usage output.
+- Hardened user locale loading (`~/.config/navi/locales`) to skip symlinks and FIFOs (`O_NOFOLLOW | O_NONBLOCK`, regular-file check) and cap file count and per-file size.
+- Tightened existing configuration directory permissions to `0700` on atomic save, rejected control/invisible/bidi characters in `WriteLastDir`, and hardened `install.sh` with strict `NAVI_VERSION` validation and `mktemp` temporary binaries.
+
+### Fixed
+- Copying, cutting, and copying paths (`Ctrl+C`, `Ctrl+X`, `Ctrl+Shift+C`/`Alt+C`) from the sidebar now resolve the highlighted pinned folder or tree folder accurately when pinned folders are present, instead of indexing `trows` directly by the sidebar cursor.
+- Background explorer tasks (paste, delete, trash, undo, compress/extract, search, folder sizes) and background update checks continue completing cleanly while Settings or the Updater are open instead of dropping completion messages.
+- Discarding unsaved language changes in Settings now reverts the active UI language back to the saved setting.
+- Changing `start_dir` in-app via Settings now takes effect immediately on exit (`config.Get().StartDir`), and changing `sort_by` to `"size"` starts folder-size calculation immediately.
+- Renaming a folder inside `navi` now updates matching and nested pinned folder paths automatically.
+- `Alt+Enter` (Properties) now works on focused pinned and tree items in the sidebar.
+- Fixed Bubble Tea value-semantics aliasing in Settings (`bufs`) and Explorer (`marked`, `op`, `drag`, `sepDrag`, search-mode rename).
+- Fixed Updater popup layout overflow on narrow/short terminals (`20x6`, `20x10`, `30x8`), re-armed the spinner on Retry, added a generation ID to ignore stale check responses, and added a localized Retry key hint on check errors.
+- Removed the duplicate `Delete` / `Shift+Delete` entry in the F1 Help popup and eliminated a flaky assertion in `TestPermissionsSymlinkReadOnly`.
+
 ## [1.2.1] - 2026-12-02
 
 Codename: **master_sword**.
@@ -154,6 +177,7 @@ Initial release.
 - Settings panel (`navi --config`) and English and Portuguese (Brazil) translations.
 - Installer script and signed release artifacts.
 
+[1.2.2]: https://github.com/robertocjunior/navi/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/robertocjunior/navi/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/robertocjunior/navi/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/robertocjunior/navi/compare/v1.1.0...v1.1.1

@@ -446,3 +446,56 @@ func TestCheckCachedAndNewWithRelease(t *testing.T) {
 		t.Fatal("expected Done()=true after Close")
 	}
 }
+
+func TestUpdaterRetryRearmsSpinnerAndIgnoresStaleCheck(t *testing.T) {
+	svc := &fakeService{err: errors.New("offline")}
+	m0 := New("v0.2.0", "", svc)
+	var m tea.Model = m0
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = runCmd(m, m0.checkCmd())
+	if m.(Model).state != stateError || !m.(Model).errDuringCheck {
+		t.Fatalf("expected stateError during check, got state=%v errDuringCheck=%v", m.(Model).state, m.(Model).errDuringCheck)
+	}
+	// Error during check must show the Retry hint.
+	if scr := ansi.Strip(m.View()); !strings.Contains(scr, "R Retry") {
+		t.Fatalf("error view missing Retry hint:\n%s", scr)
+	}
+
+	oldSeq := m.(Model).checkSeq
+	svc.err = nil
+	svc.rel = Release{TagName: "v0.3.0"}
+
+	// Press 'r' to retry: must increment checkSeq and return a batch including spinTickCmd.
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("r")})
+	if m.(Model).state != stateChecking {
+		t.Fatalf("expected stateChecking after retry, got %v", m.(Model).state)
+	}
+	if m.(Model).checkSeq != oldSeq+1 {
+		t.Fatalf("checkSeq = %d, want %d", m.(Model).checkSeq, oldSeq+1)
+	}
+	if cmd == nil {
+		t.Fatal("restartCheck returned nil cmd")
+	}
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok || len(batch) < 2 {
+		t.Fatalf("expected tea.BatchMsg with checkCmd + spinTickCmd, got %T (len=%d)", cmd(), len(batch))
+	}
+
+	// Verify spinner advances on spinTickMsg.
+	m, tickCmd := m.Update(spinTickMsg{})
+	if m.(Model).spinIdx != 1 || tickCmd == nil {
+		t.Fatalf("spinner did not advance: spinIdx=%d tickCmd=%v", m.(Model).spinIdx, tickCmd)
+	}
+
+	// Stale checkDoneMsg from oldSeq must be ignored.
+	m, _ = m.Update(checkDoneMsg{seq: oldSeq, err: errors.New("stale error")})
+	if m.(Model).state != stateChecking {
+		t.Fatalf("stale checkDoneMsg changed state to %v", m.(Model).state)
+	}
+
+	// Matching checkDoneMsg transitions to stateAvailable.
+	m, _ = m.Update(checkDoneMsg{seq: m.(Model).checkSeq, rel: Release{TagName: "v0.3.0"}})
+	if m.(Model).state != stateAvailable {
+		t.Fatalf("current checkDoneMsg did not transition to stateAvailable, got %v", m.(Model).state)
+	}
+}

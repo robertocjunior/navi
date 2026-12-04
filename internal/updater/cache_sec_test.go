@@ -47,3 +47,35 @@ func TestReadCacheRefusesSymlinkAndFIFO(t *testing.T) {
 		t.Fatal("readCache blocked on a FIFO")
 	}
 }
+
+func TestReadCacheRejectsMaliciousTagAndClearsBadCodename(t *testing.T) {
+	dir := t.TempDir()
+
+	badTag := filepath.Join(dir, "bad_tag.json")
+	b, _ := json.Marshal(cachedCheck{
+		CheckedAt: time.Now().UTC(),
+		Release:   Release{TagName: "v1.0.0\x1b]0;pwned\x07", Codename: "Link"},
+	})
+	if err := os.WriteFile(badTag, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readCache(badTag); ok {
+		t.Error("readCache accepted malicious TagName")
+	}
+
+	badCode := filepath.Join(dir, "bad_code.json")
+	b2, _ := json.Marshal(cachedCheck{
+		CheckedAt: time.Now().UTC(),
+		Release:   Release{TagName: "v1.2.3", Codename: "Link\x1b]0;pwned\x07\u202e"},
+	})
+	if err := os.WriteFile(badCode, b2, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := readCache(badCode)
+	if !ok {
+		t.Fatal("valid TagName with invalid Codename should still load with cleared Codename")
+	}
+	if c.Release.Codename != "" {
+		t.Errorf("Codename was not cleared: %q", c.Release.Codename)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,4 +47,40 @@ func (s stubSvc) CheckLatest(context.Context) (Release, error) {
 }
 func (s stubSvc) DownloadAndInstall(context.Context, Release, func(Stage)) (string, error) {
 	return "", nil
+}
+
+func TestViewSanitizesVersionAndCodename(t *testing.T) {
+	badTag := "v9.9.9\x1b]0;pwned\x07\u202e"
+	badCode := "Evil\x1b]52;c;YWJj\x07\u202e"
+	badCur := "v0.1.0\x1b]0;cur\x07\u202e"
+
+	cases := []struct {
+		name  string
+		state uiState
+		stage Stage
+	}{
+		{"installing-downloading", stateInstalling, StageDownloading},
+		{"installing-installing", stateInstalling, StageInstalling},
+		{"done", stateDone, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := Model{
+				state:         tc.state,
+				stage:         tc.stage,
+				width:         80,
+				height:        24,
+				currentVer:    badCur,
+				currentCode:   badCode,
+				release:       Release{TagName: badTag, Codename: badCode},
+				installedPath: "/tmp/navi",
+			}
+			out := m.render()
+			for _, forbidden := range []string{"\x1b]", "\x07", "\u202e"} {
+				if strings.Contains(out, forbidden) {
+					t.Errorf("%s: rendered output leaked forbidden sequence %q:\n%q", tc.name, forbidden, out)
+				}
+			}
+		})
+	}
 }

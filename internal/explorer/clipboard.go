@@ -73,13 +73,19 @@ func waitOp(ch chan tea.Msg) tea.Cmd {
 
 func (m Model) isMarked(name string) bool { return m.marked[name] }
 
+func (m *Model) cloneMarked() map[string]bool {
+	cp := make(map[string]bool, len(m.marked))
+	for k, v := range m.marked {
+		cp[k] = v
+	}
+	return cp
+}
+
 func (m *Model) setMark(idx int, on bool) {
 	if idx < 0 || idx >= len(m.entries) || m.entries[idx].Parent {
 		return
 	}
-	if m.marked == nil {
-		m.marked = map[string]bool{}
-	}
+	m.marked = m.cloneMarked()
 	if on {
 		m.marked[m.entries[idx].Name] = true
 	} else {
@@ -100,18 +106,22 @@ func (m Model) markRange(idx int) Model {
 	if m.anchor < 0 || m.anchor >= len(m.entries) {
 		m.anchor = m.cursor
 	}
-	m.marked = map[string]bool{}
 	a, b := min(m.anchor, idx), max(m.anchor, idx)
+	m.marked = make(map[string]bool, max(b-a+1, 0))
 	for i := a; i <= b; i++ {
-		m.setMark(i, true)
+		if i >= 0 && i < len(m.entries) && !m.entries[i].Parent {
+			m.marked[m.entries[i].Name] = true
+		}
 	}
 	return m
 }
 
 func (m Model) markAll() Model {
-	m.marked = map[string]bool{}
+	m.marked = make(map[string]bool, len(m.entries))
 	for i := range m.entries {
-		m.setMark(i, true)
+		if !m.entries[i].Parent {
+			m.marked[m.entries[i].Name] = true
+		}
 	}
 	return m
 }
@@ -126,9 +136,16 @@ func (m Model) clearMarks() Model {
 // otherwise the item under the cursor; with the tree focused, the tree folder.
 func (m Model) targets() []string {
 	if m.focus == paneTree {
-		if m.tcursor < len(m.trows) {
-			if n := m.trows[m.tcursor]; n.Parent != nil {
-				return []string{n.Path}
+		r, ok := m.sideRowAt(m.tcursor)
+		if !ok {
+			return nil
+		}
+		switch r.kind {
+		case sidePin:
+			return []string{m.nav.pins[r.pinIdx]}
+		case sideTree:
+			if r.node.Parent != nil {
+				return []string{r.node.Path}
 			}
 		}
 		return nil
@@ -240,7 +257,9 @@ func (m Model) handleOpMsg(msg tea.Msg) (Model, tea.Cmd) {
 		if r.total > 0 {
 			pct = int(r.done * 100 / r.total)
 		}
-		m.op.text = i18n.T(key, "pct", strconv.Itoa(pct), "name", ui.Sanitize(r.current))
+		cp := *m.op
+		cp.text = i18n.T(key, "pct", strconv.Itoa(pct), "name", ui.Sanitize(r.current))
+		m.op = &cp
 		return m, waitOp(m.op.ch)
 	case opDoneMsg:
 		m.op.cancel()
@@ -293,7 +312,9 @@ func errorsText(n int, first error) string {
 func (m Model) cancelOp() Model {
 	if m.op != nil {
 		m.op.cancel()
-		m.op.text = i18n.T("status.canceling")
+		cp := *m.op
+		cp.text = i18n.T("status.canceling")
+		m.op = &cp
 	}
 	return m
 }

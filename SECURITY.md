@@ -32,7 +32,10 @@ archives and Windows drives mounted under WSL. The following protections are in 
 - **External programs**: arguments are passed without a shell, paths are absolute, characters
   unsafe for `cmd.exe` and `wt.exe` are rejected, and file types that Windows executes or that
   trigger risky actions when opened (executables, scripts, installers, disk images, shortcuts,
-  Office add-ins…) are never handed to Windows by double-click: they open in the editor. Text handed to Windows PowerShell (file names, clipboard content) is never placed
+  macro-enabled Office files, Office add-ins…) are never handed to Windows by double-click: they
+  open in the editor. On WSL, symbolic links are resolved to their target (and NTFS Alternate Data
+  Stream suffixes stripped) before checking the extension, so a benignly named link cannot bypass
+  the blocklist. Text handed to Windows PowerShell (file names, clipboard content) is never placed
   in the script: it travels in an environment variable, so quote characters (including the Unicode
   quotes U+2018 to U+201B) cannot break out of a literal.
 - **Copy path**: paths containing control, invisible or bidirectional characters are refused, so a

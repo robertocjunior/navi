@@ -299,7 +299,7 @@ func TestPermissionsSymlinkReadOnly(t *testing.T) {
 	if m.props.perm != nil {
 		t.Fatal("a link must not be editable")
 	}
-	if strings.Contains(ansi.Strip(m.View()), i18n.T("arch.btn_apply")) {
+	if strings.Contains(ansi.Strip(m.propsView()), i18n.T("arch.btn_apply")) {
 		t.Error("a link shows no permission grid")
 	}
 	m = key(m, " ")

@@ -191,7 +191,7 @@ func TestQAV05ApplyConfigMatchesFreshStart(t *testing.T) {
 			c := config.Defaults()
 			mod(&c)
 			config.Set(c)
-			live = live.ApplyConfig(c)
+			live, _ = live.ApplyConfig(c)
 			fresh := sized(New(d), 100, 30)
 			a, b := qaListPane(render(live)), qaListPane(render(fresh))
 			if a != b {

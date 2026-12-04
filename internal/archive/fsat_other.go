@@ -17,3 +17,5 @@ func lchtimesAt(_ *os.Root, dir, rel string, t time.Time) error {
 }
 
 func openNoFollow(p string) (*os.File, error) { return os.Open(p) }
+
+func openNonBlock(p string) (*os.File, error) { return os.Open(p) }

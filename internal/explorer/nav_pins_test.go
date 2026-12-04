@@ -1,6 +1,7 @@
 package explorer
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,7 +10,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	zone "github.com/lrstanley/bubblezone"
 
+	"github.com/robertocjunior/navi/internal/config"
+	"github.com/robertocjunior/navi/internal/fileops"
 	"github.com/robertocjunior/navi/internal/i18n"
+	"github.com/robertocjunior/navi/internal/opener"
 )
 
 func setupPinsFixture(t *testing.T) (root, alpha, beta, pinsFile string) {
@@ -312,4 +316,159 @@ func TestPinsUnpinEarlierItemKeepsCursorOnSamePin(t *testing.T) {
 	if !ok || r.kind != sidePin || m.nav.pins[r.pinIdx] != beta {
 		t.Fatalf("expected cursor on beta, got %+v", r)
 	}
+}
+
+func TestSidebarTargetsAndCopyPathWithPins(t *testing.T) {
+	origDetect := sysDetect
+	origCopy := sysCopyClipboard
+	origWinClip := setWinClipboard
+	t.Cleanup(func() {
+		sysDetect = origDetect
+		sysCopyClipboard = origCopy
+		setWinClipboard = origWinClip
+	})
+	var copied string
+	sysDetect = func() opener.Sys { return opener.Sys{Kind: opener.KindGUI} }
+	sysCopyClipboard = func(_ context.Context, _ opener.Sys, text string) error {
+		copied = text
+		return nil
+	}
+	setWinClipboard = func(string) {}
+
+	root, alpha, beta, pinsFile := setupPinsFixture(t)
+	m := sized(New(root).WithPinsPath(pinsFile), 100, 24)
+	m = m.pinPath(alpha)
+	m = m.pinPath(beta)
+	m.focus = paneTree
+
+	// 1. Focused on a pinned folder (sidePin at index 1 -> alpha)
+	m.tcursor = 1
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.clip == nil || m.clip.mode != fileops.Copy || len(m.clip.paths) != 1 || m.clip.paths[0] != alpha {
+		t.Fatalf("Ctrl+C on pin: clip=%+v, want [%s]", m.clip, alpha)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
+	if m.clip == nil || m.clip.mode != fileops.Move || len(m.clip.paths) != 1 || m.clip.paths[0] != alpha {
+		t.Fatalf("Ctrl+X on pin: clip=%+v, want [%s]", m.clip, alpha)
+	}
+	var cmd tea.Cmd
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	if cmd == nil {
+		t.Fatal("Alt+C on pin returned nil cmd")
+	}
+	copied = ""
+	_ = cmd()
+	if copied != alpha {
+		t.Fatalf("Alt+C on pin copied %q, want %q", copied, alpha)
+	}
+
+	// 2. Focused on a tree node while pins are present (last tree row, where tcursor >= len(trows))
+	lastIdx := m.sideLen() - 1
+	lastRow, ok := m.sideRowAt(lastIdx)
+	if !ok || lastRow.kind != sideTree || lastRow.node.Parent == nil {
+		t.Fatalf("expected non-root tree row at lastIdx=%d, got %+v ok=%v", lastIdx, lastRow, ok)
+	}
+	m.tcursor = lastIdx
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.clip == nil || len(m.clip.paths) != 1 || m.clip.paths[0] != lastRow.node.Path {
+		t.Fatalf("Ctrl+C on last tree row with pins: clip=%+v, want [%s]", m.clip, lastRow.node.Path)
+	}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	copied = ""
+	if cmd != nil {
+		_ = cmd()
+	}
+	if copied != lastRow.node.Path {
+		t.Fatalf("Alt+C on last tree row copied %q, want %q", copied, lastRow.node.Path)
+	}
+
+	// 3. Focused on Pinned header: targets() is nil, copyPathShortcut falls back to m.dir
+	m.tcursor = 0
+	if got := m.targets(); len(got) != 0 {
+		t.Fatalf("targets on pin header = %v, want nil", got)
+	}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c"), Alt: true})
+	copied = ""
+	if cmd != nil {
+		_ = cmd()
+	}
+	if copied != m.dir {
+		t.Fatalf("Alt+C on pin header copied %q, want m.dir=%q", copied, m.dir)
+	}
+}
+
+func TestRenameFolderSyncsPins(t *testing.T) {
+	root, alpha, _, pinsFile := setupPinsFixture(t)
+	nested := filepath.Join(alpha, "sub")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := sized(New(root).WithPinsPath(pinsFile), 100, 24)
+	m = m.pinPath(alpha)
+	m = m.pinPath(nested)
+
+	prevPins := m.nav.pins
+	m = m.openRename(alpha)
+	m.rename.input = newInput("alpha-renamed", len("alpha-renamed"))
+	m = m.confirmRename()
+
+	newAlpha := filepath.Join(root, "alpha-renamed")
+	newNested := filepath.Join(newAlpha, "sub")
+	got := m.Pins()
+	if len(got) != 2 || got[0] != newAlpha || got[1] != newNested {
+		t.Fatalf("pins after rename = %v, want [%s %s]", got, newAlpha, newNested)
+	}
+	// Value semantics: previous slice must not be mutated in place.
+	if prevPins[0] != alpha || prevPins[1] != nested {
+		t.Fatalf("previous pins slice mutated: %v", prevPins)
+	}
+	// Persistence: saved to disk.
+	diskPins, err := config.LoadPins(pinsFile)
+	if err != nil {
+		t.Fatalf("LoadPins: %v", err)
+	}
+	if len(diskPins) != 2 || diskPins[0] != newAlpha || diskPins[1] != newNested {
+		t.Fatalf("disk pins = %v, want [%s %s]", diskPins, newAlpha, newNested)
+	}
+}
+
+func TestSidebarAltEnterOpensProperties(t *testing.T) {
+	root, alpha, _, pinsFile := setupPinsFixture(t)
+	m := sized(New(root).WithPinsPath(pinsFile), 100, 24)
+	m = m.pinPath(alpha)
+	m.focus = paneTree
+
+	// 1. Alt+Enter on pin opens properties for that pinned folder.
+	m.tcursor = 1
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	if m.props == nil {
+		t.Fatal("Alt+Enter on pinned folder did not open Properties")
+	}
+	if m.props.name != "alpha" {
+		t.Fatalf("props.name = %q, want %q", m.props.name, "alpha")
+	}
+	m = m.closeProps()
+
+	// 2. Alt+Enter on Pinned header does nothing.
+	m.tcursor = 0
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	if m.props != nil {
+		t.Fatal("Alt+Enter on Pinned header should not open Properties")
+	}
+
+	// 3. Alt+Enter on tree node opens properties for that tree folder.
+	treeIdx := m.pinHeaderCount() + len(m.trows) - 1
+	r, ok := m.sideRowAt(treeIdx)
+	if !ok || r.kind != sideTree {
+		t.Fatalf("expected sideTree at %d", treeIdx)
+	}
+	m.tcursor = treeIdx
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	if m.props == nil {
+		t.Fatal("Alt+Enter on tree node did not open Properties")
+	}
+	if m.props.name != filepath.Base(r.node.Path) {
+		t.Fatalf("props.name = %q, want %q", m.props.name, filepath.Base(r.node.Path))
+	}
+	m = m.closeProps()
 }

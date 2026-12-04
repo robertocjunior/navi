@@ -142,7 +142,7 @@ func TestResizeSidebarApplyConfigResetsOverride(t *testing.T) {
 	cfg := config.Get()
 	cfg.SidebarWidth = 22
 	config.Set(cfg)
-	m = m.ApplyConfig(cfg)
+	m, _ = m.ApplyConfig(cfg)
 	if m.sideWidth() != 22 || m.sidePct != 0 {
 		t.Fatalf("ApplyConfig should apply new configured width 22, got sideWidth=%d sidePct=%d", m.sideWidth(), m.sidePct)
 	}
@@ -300,7 +300,7 @@ func TestResizeSidebarWideTerminalBounds(t *testing.T) {
 
 func TestResizeSidebarApplyConfigEndsDrag(t *testing.T) {
 	m := startSepDrag(t)
-	m = m.ApplyConfig(config.Get())
+	m, _ = m.ApplyConfig(config.Get())
 	if m.sepDrag != nil {
 		t.Fatal("ApplyConfig should end an active drag")
 	}

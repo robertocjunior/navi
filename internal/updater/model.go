@@ -22,6 +22,7 @@ const (
 
 type spinTickMsg struct{}
 type checkDoneMsg struct {
+	seq int
 	rel Release
 	err error
 }
@@ -29,6 +30,15 @@ type stageMsg Stage
 type installDoneMsg struct {
 	path string
 	err  error
+}
+
+// Handles reports whether msg is an internal message owned by the updater model.
+func Handles(msg tea.Msg) bool {
+	switch msg.(type) {
+	case spinTickMsg, checkDoneMsg, stageMsg, installDoneMsg:
+		return true
+	}
+	return false
 }
 
 // Model is the Bubble Tea model for the interactive updater popup.
@@ -51,6 +61,7 @@ type Model struct {
 	focusYes   bool
 	focusRetry bool
 	spinIdx    int
+	checkSeq   int
 	done       bool
 
 	ctx     context.Context
@@ -74,6 +85,7 @@ func New(currentVer, currentCode string, svc Service) Model {
 		state:       state,
 		focusYes:    true,
 		focusRetry:  true,
+		checkSeq:    1,
 		ctx:         ctx,
 		cancel:      cancel,
 	}
@@ -120,10 +132,10 @@ func spinTickCmd() tea.Cmd {
 }
 
 func (m Model) checkCmd() tea.Cmd {
-	ctx, svc := m.ctx, m.svc
+	ctx, svc, seq := m.ctx, m.svc, m.checkSeq
 	return func() tea.Msg {
 		rel, err := svc.CheckLatest(ctx)
-		return checkDoneMsg{rel: rel, err: err}
+		return checkDoneMsg{seq: seq, rel: rel, err: err}
 	}
 }
 
@@ -163,11 +175,12 @@ func (m Model) restartCheck() (Model, tea.Cmd) {
 		m.cancel()
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.checkSeq++
 	m.state = stateChecking
 	m.err = nil
 	m.errDuringCheck = false
 	m.spinIdx = 0
-	return m, m.checkCmd()
+	return m, tea.Batch(m.checkCmd(), spinTickCmd())
 }
 
 func (m Model) quit() (Model, tea.Cmd) {
@@ -193,7 +206,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case checkDoneMsg:
-		if m.state != stateChecking {
+		if m.state != stateChecking || msg.seq != m.checkSeq {
 			return m, nil
 		}
 		if msg.err != nil {

@@ -206,3 +206,151 @@ func TestDevBuildNeverChecksForUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundMessagesForwardedWhileModalsOpen(t *testing.T) {
+	if err := i18n.Init(locales.FS, "", "en"); err != nil {
+		t.Fatal(err)
+	}
+	origCfg := config.Get()
+	t.Cleanup(func() {
+		config.Set(origCfg)
+		i18n.SetLanguage("en")
+	})
+
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "data.bin"), make([]byte, 1234), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. bgUpdateMsg is processed while Settings is open.
+	var m tea.Model = NewWithOptions(dir, Options{
+		Version:    "v0.5.0",
+		ConfigPath: filepath.Join(t.TempDir(), "config.json"),
+	})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m, _ = m.Update(explorer.OpenSettingsMsg{})
+	if m.(Model).settings == nil {
+		t.Fatal("settings did not open")
+	}
+	m, _ = m.Update(bgUpdateMsg{rel: updater.Release{TagName: "v0.9.0", Name: "navi v0.9.0"}})
+	if m.(Model).availUpdate == nil || m.(Model).availUpdate.TagName != "v0.9.0" {
+		t.Fatalf("bgUpdateMsg dropped while settings open: availUpdate=%+v", m.(Model).availUpdate)
+	}
+	// Close settings and confirm update badge is shown in explorer.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.(Model).settings != nil {
+		t.Fatal("settings did not close")
+	}
+	if !strings.Contains(ansi.Strip(m.View()), "v0.9.0") {
+		t.Fatalf("update badge missing after closing settings:\n%s", ansi.Strip(m.View()))
+	}
+
+	// 2. Explorer async message (e.g. folder size computation) is forwarded while Updater is open.
+	cfg := config.Defaults()
+	cfg.SortBy = "size"
+	config.Set(cfg)
+	m2 := NewWithOptions(dir, Options{
+		Version:   "v0.5.0",
+		UpdateSvc: &fakeAppUpdater{rel: updater.Release{TagName: "v0.5.0"}},
+	})
+	var tm tea.Model = m2
+	tm, _ = tm.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	// Trigger folder size calculation via ApplyConfig
+	exp, sizeCmd := tm.(Model).explorer.ApplyConfig(cfg)
+	if sizeCmd == nil {
+		t.Fatal("expected sizeCmd when SortBy=size")
+	}
+	mod := tm.(Model)
+	mod.explorer = exp
+	tm = mod
+
+	// Open updater before delivering the explorer's sizeCmd message.
+	tm, _ = tm.Update(explorer.OpenUpdaterMsg{})
+	if tm.(Model).updater == nil {
+		t.Fatal("updater did not open")
+	}
+	// Also test bgUpdateMsg while updater is open.
+	tm, _ = tm.Update(bgUpdateMsg{rel: updater.Release{TagName: "v0.9.1"}})
+	if tm.(Model).availUpdate == nil || tm.(Model).availUpdate.TagName != "v0.9.1" {
+		t.Fatalf("bgUpdateMsg dropped while updater open: availUpdate=%+v", tm.(Model).availUpdate)
+	}
+
+	// Drain explorer's sizeCmd messages while updater is open: must not be dropped.
+	curCmd := sizeCmd
+	for i := 0; i < 10 && curCmd != nil; i++ {
+		msg := curCmd()
+		if msg == nil {
+			break
+		}
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			curCmd = nil
+			for _, c := range batch {
+				if c != nil {
+					var next tea.Cmd
+					tm, next = tm.Update(c())
+					if next != nil {
+						curCmd = next
+					}
+				}
+			}
+			continue
+		}
+		tm, curCmd = tm.Update(msg)
+	}
+	// Close updater and verify explorer rendered the computed folder size (1.2 KB).
+	tm, _ = tm.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if tm.(Model).updater != nil {
+		t.Fatal("updater did not close")
+	}
+	if !strings.Contains(ansi.Strip(tm.View()), "1.2 KB") {
+		t.Fatalf("explorer did not receive size update while updater was open:\n%s", ansi.Strip(tm.View()))
+	}
+}
+
+func TestSettingsDiscardRevertsLanguageInApp(t *testing.T) {
+	if err := i18n.Init(locales.FS, "", "en"); err != nil {
+		t.Fatal(err)
+	}
+	origCfg := config.Get()
+	t.Cleanup(func() {
+		config.Set(origCfg)
+		i18n.SetLanguage("en")
+	})
+
+	cfg := config.Defaults()
+	cfg.Language = "en"
+	config.Set(cfg)
+	i18n.SetLanguage("en")
+
+	var m tea.Model = NewWithOptions(t.TempDir(), Options{
+		Version:    "v0.5.0",
+		ConfigPath: filepath.Join(t.TempDir(), "config.json"),
+	})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m, _ = m.Update(explorer.OpenSettingsMsg{})
+	if m.(Model).settings == nil {
+		t.Fatal("settings did not open")
+	}
+	// First field in Appearance tab is Language: press right to preview pt-BR (or auto).
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	// Cycle until language changes to pt-BR
+	for i := 0; i < 3 && i18n.Language() != "pt-BR"; i++ {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	}
+	if i18n.Language() != "pt-BR" {
+		t.Fatalf("expected live preview to switch to pt-BR, got %q", i18n.Language())
+	}
+	// Press Esc to open discard dialog, then 'y' to discard without saving.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+	if m.(Model).settings != nil {
+		t.Fatal("settings did not close on discard")
+	}
+	if got := i18n.Language(); got != "en" {
+		t.Fatalf("i18n language after discard = %q, want %q", got, "en")
+	}
+}

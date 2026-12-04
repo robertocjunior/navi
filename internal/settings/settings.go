@@ -102,6 +102,19 @@ func (m Model) Dirty() bool { return m.cfg != m.saved }
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd { return nil }
 
+func (m *Model) cloneBufs() map[string]string {
+	cp := make(map[string]string, len(m.bufs))
+	for k, v := range m.bufs {
+		cp[k] = v
+	}
+	return cp
+}
+
+func (m *Model) setBuf(key, val string) {
+	m.bufs = m.cloneBufs()
+	m.bufs[key] = val
+}
+
 func (m *Model) resetBuffers() {
 	m.bufs = map[string]string{}
 	for _, f := range m.fields {
@@ -191,14 +204,15 @@ func (m *Model) blur() {
 	switch f.kind {
 	case kindNumber:
 		if !m.bufValid(*f) {
-			m.bufs[f.key] = strconv.Itoa(*f.n(&m.cfg))
+			m.setBuf(f.key, strconv.Itoa(*f.n(&m.cfg)))
 		}
 	case kindColor:
 		if !m.bufValid(*f) {
-			m.bufs[f.key] = *f.s(&m.cfg)
+			m.setBuf(f.key, *f.s(&m.cfg))
 		} else {
-			m.bufs[f.key] = strings.ToUpper(m.bufs[f.key])
-			*f.s(&m.cfg) = m.bufs[f.key]
+			upper := strings.ToUpper(m.bufs[f.key])
+			m.setBuf(f.key, upper)
+			*f.s(&m.cfg) = upper
 		}
 	}
 }
@@ -282,7 +296,7 @@ func (m *Model) step(f field, d int) {
 	}
 	v = min(max(v+d*f.step, f.min), f.max)
 	*p = v
-	m.bufs[f.key] = strconv.Itoa(v)
+	m.setBuf(f.key, strconv.Itoa(v))
 }
 
 // editBuffer applies s (typed text) or a backspace/clear to the buffer of f
@@ -310,7 +324,7 @@ func (m *Model) editBuffer(f field, s string, backspace, clear bool) {
 			b += string(r)
 		}
 	}
-	m.bufs[f.key] = b
+	m.setBuf(f.key, b)
 	switch f.kind {
 	case kindNumber:
 		if m.bufValid(f) {
@@ -344,6 +358,13 @@ func (m Model) save() (Model, tea.Cmd) {
 }
 
 func (m Model) quit() (Model, tea.Cmd) {
+	if m.cfg.Language != m.saved.Language {
+		code := m.saved.Language
+		if code == "auto" {
+			code = i18n.Detect(os.Getenv)
+		}
+		i18n.SetLanguage(code)
+	}
 	m.done = true
 	return m, tea.Quit
 }

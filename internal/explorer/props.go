@@ -319,6 +319,19 @@ func (m Model) propsMouse(e tea.MouseMsg) Model {
 
 // propsCursor opens the properties of the item under the cursor (Alt+Enter).
 func (m Model) propsCursor() (Model, tea.Cmd) {
+	if m.focus == paneTree {
+		r, ok := m.sideRowAt(m.tcursor)
+		if !ok {
+			return m, nil
+		}
+		switch r.kind {
+		case sidePin:
+			return m.openProps([]string{m.nav.pins[r.pinIdx]})
+		case sideTree:
+			return m.openProps([]string{r.node.Path})
+		}
+		return m, nil
+	}
 	if m.cursor >= len(m.entries) || m.entries[m.cursor].Parent {
 		return m.openProps([]string{m.dir}) // ".." → properties of the current folder
 	}

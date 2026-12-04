@@ -73,7 +73,8 @@ func (m Model) dragMotion(e tea.MouseMsg) Model {
 		return m
 	}
 	h := m.paneRows()
-	m.drag.curX, m.drag.curY = e.X, e.Y
+	d := *m.drag
+	d.curX, d.curY = e.X, e.Y
 	// outside the list: scroll one line towards the pointer
 	switch {
 	case e.Y < listTop && m.offset > 0:
@@ -83,27 +84,31 @@ func (m Model) dragMotion(e tea.MouseMsg) Model {
 	}
 	y := min(max(e.Y, listTop), listTop+h-1)
 	curRow := m.offset + y - listTop
-	if !m.drag.moved {
-		dx := e.X - m.drag.startX
-		if curRow == m.drag.startRow && dx < dragThreshold && dx > -dragThreshold {
+	if !d.moved {
+		dx := e.X - d.startX
+		if curRow == d.startRow && dx < dragThreshold && dx > -dragThreshold {
+			m.drag = &d
 			return m
 		}
-		m.drag.moved = true
+		d.moved = true
 	}
+	m.drag = &d
 	m.focus = paneList
 	m.lastClick = ""
 
 	// mark only the items the rectangle covers (none if it is only empty area)
-	m.marked = make(map[string]bool, len(m.drag.base))
-	for k, v := range m.drag.base {
+	m.marked = make(map[string]bool, len(d.base))
+	for k, v := range d.base {
 		m.marked[k] = v
 	}
-	a, b := min(m.drag.startRow, curRow), max(m.drag.startRow, curRow)
+	a, b := min(d.startRow, curRow), max(d.startRow, curRow)
 	for i := max(a, 0); i <= b && i < len(m.entries); i++ {
-		m.setMark(i, true)
+		if !m.entries[i].Parent {
+			m.marked[m.entries[i].Name] = true
+		}
 	}
 	if n := len(m.entries); n > 0 && a < n {
-		m.anchor = ClampCursor(m.drag.startRow, n)
+		m.anchor = ClampCursor(d.startRow, n)
 		m.cursor = ClampCursor(curRow, n)
 	}
 	m.clampAfterDrag()

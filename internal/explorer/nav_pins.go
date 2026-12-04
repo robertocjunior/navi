@@ -267,6 +267,34 @@ func (m Model) movePin(idx, delta int) Model {
 	return m
 }
 
+// renamePins updates any pinned path matching oldPath or nested under it when
+// a folder is renamed, persisting the updated list.
+func (m Model) renamePins(oldPath, newPath string) Model {
+	if len(m.nav.pins) == 0 {
+		return m
+	}
+	oldClean := filepath.Clean(oldPath)
+	newClean := filepath.Clean(newPath)
+	prefix := oldClean + string(os.PathSeparator)
+	changed := false
+	pins := append([]string(nil), m.nav.pins...)
+	for i, p := range pins {
+		if p == oldClean {
+			pins[i] = newClean
+			changed = true
+		} else if strings.HasPrefix(p, prefix) {
+			pins[i] = newClean + strings.TrimPrefix(p, oldClean)
+			changed = true
+		}
+	}
+	if !changed {
+		return m
+	}
+	m = m.withPins(pins, false)
+	m.savePins()
+	return m
+}
+
 // togglePinsCollapsed collapses or expands the Pinned section in the sidebar.
 func (m Model) togglePinsCollapsed() Model {
 	if len(m.nav.pins) == 0 {

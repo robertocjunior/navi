@@ -100,61 +100,88 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.explorer, _ = m.explorer.Update(sz)
 	}
 
-	if m.settings != nil {
-		var sm tea.Model
-		var cmd tea.Cmd
-		sm, cmd = m.settings.Update(msg)
-		next := sm.(settings.Model)
-		if next.Done() {
-			mouseChanged := false
-			if next.WasSaved() {
-				saved := next.Saved()
-				mouseChanged = saved.MouseHover != config.Get().MouseHover
-				config.Set(saved)
-				code := saved.Language
-				if code == "auto" {
-					code = i18n.Detect(os.Getenv)
-				}
-				i18n.SetLanguage(code)
-				ui.ApplyAccent(saved.AccentColor)
-				m.explorer = m.explorer.ApplyConfig(saved)
-			}
-			m.settings = nil
-			if mouseChanged {
-				return m, mouseModeCmd(config.Get().MouseHover)
-			}
-			return m, nil
-		}
-		m.settings = &next
-		return m, cmd
-	}
-
-	if m.updater != nil {
-		var um tea.Model
-		var cmd tea.Cmd
-		um, cmd = m.updater.Update(msg)
-		next := um.(updater.Model)
-		if next.Done() {
-			if next.Installed() {
-				m.availUpdate = nil
-				m.explorer = m.explorer.SetUpdateAvailable("")
-			}
-			m.updater = nil
-			return m, nil
-		}
-		m.updater = &next
-		return m, cmd
-	}
-
-	switch msg := msg.(type) {
-	case bgUpdateMsg:
-		if msg.err == nil && updater.IsNewer(m.opts.Version, msg.rel.TagName) {
-			rel := msg.rel
+	if bg, ok := msg.(bgUpdateMsg); ok {
+		if bg.err == nil && updater.IsNewer(m.opts.Version, bg.rel.TagName) {
+			rel := bg.rel
 			m.availUpdate = &rel
 			m.explorer = m.explorer.SetUpdateAvailable(rel.TagName)
 		}
 		return m, nil
+	}
 
+	if m.settings != nil {
+		switch msg.(type) {
+		case tea.WindowSizeMsg, tea.KeyMsg, tea.MouseMsg:
+			var sm tea.Model
+			var cmd tea.Cmd
+			sm, cmd = m.settings.Update(msg)
+			next := sm.(settings.Model)
+			if next.Done() {
+				var cmds []tea.Cmd
+				mouseChanged := false
+				if next.WasSaved() {
+					saved := next.Saved()
+					mouseChanged = saved.MouseHover != config.Get().MouseHover
+					config.Set(saved)
+					ui.ApplyAccent(saved.AccentColor)
+					var applyCmd tea.Cmd
+					m.explorer, applyCmd = m.explorer.ApplyConfig(saved)
+					if applyCmd != nil {
+						cmds = append(cmds, applyCmd)
+					}
+				}
+				// Always sync i18n from active config on close (handles discard
+				// after language preview or partial save + discard).
+				code := config.Get().Language
+				if code == "auto" {
+					code = i18n.Detect(os.Getenv)
+				}
+				i18n.SetLanguage(code)
+				m.settings = nil
+				if mouseChanged {
+					cmds = append(cmds, mouseModeCmd(config.Get().MouseHover))
+				}
+				return m, tea.Batch(cmds...)
+			}
+			m.settings = &next
+			return m, cmd
+		default:
+			var cmd tea.Cmd
+			m.explorer, cmd = m.explorer.Update(msg)
+			return m, cmd
+		}
+	}
+
+	if m.updater != nil {
+		isUpdaterMsg := updater.Handles(msg)
+		if !isUpdaterMsg {
+			switch msg.(type) {
+			case tea.WindowSizeMsg, tea.KeyMsg, tea.MouseMsg:
+				isUpdaterMsg = true
+			}
+		}
+		if isUpdaterMsg {
+			var um tea.Model
+			var cmd tea.Cmd
+			um, cmd = m.updater.Update(msg)
+			next := um.(updater.Model)
+			if next.Done() {
+				if next.Installed() {
+					m.availUpdate = nil
+					m.explorer = m.explorer.SetUpdateAvailable("")
+				}
+				m.updater = nil
+				return m, nil
+			}
+			m.updater = &next
+			return m, cmd
+		}
+		var cmd tea.Cmd
+		m.explorer, cmd = m.explorer.Update(msg)
+		return m, cmd
+	}
+
+	switch msg := msg.(type) {
 	case explorer.OpenSettingsMsg:
 		cfgPath := m.opts.ConfigPath
 		if cfgPath == "" {

@@ -32,14 +32,14 @@ func (m Model) render() string {
 		h = 24
 	}
 
-	boxW := min(max(w-4, 24), 64)
-	innerW := max(boxW-6, 16) // border (2) + horizontal padding (4)
+	boxW := min(max(w-4, 16), w, 64)
+	innerW := max(boxW-6, 1) // border (2) + horizontal padding (4)
 
 	header := ui.Title.Render(ui.Truncate("navi · "+i18n.T("update.title"), max(innerW-2, 1)))
 	lines := []string{header, ""}
 
-	cur := FormatVersion(m.currentVer, m.currentCode)
-	lat := FormatVersion(m.release.TagName, m.release.Codename)
+	cur := ui.Sanitize(FormatVersion(m.currentVer, m.currentCode))
+	lat := ui.Sanitize(FormatVersion(m.release.TagName, m.release.Codename))
 
 	switch m.state {
 	case stateChecking:
@@ -133,7 +133,9 @@ func (m Model) render() string {
 			errText = ui.Sanitize(m.err.Error())
 		}
 		var btns string
+		hintKey := "update.hints_close"
 		if m.errDuringCheck {
+			hintKey = "update.hints_retry"
 			retryStyle, closeStyle := btnNeutral, btnNeutral
 			if m.focusRetry {
 				retryStyle = ui.Button
@@ -151,7 +153,7 @@ func (m Model) render() string {
 			wrapText(errText, innerW),
 			"",
 			m.rightButtons(innerW, btns),
-			mutedStyle.Render(ui.Truncate(i18n.T("update.hints_close"), innerW)),
+			mutedStyle.Render(ui.Truncate(i18n.T(hintKey), innerW)),
 		)
 	}
 
@@ -159,10 +161,10 @@ func (m Model) render() string {
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(ui.Accent).
 		Padding(0, 2).
-		Width(boxW - 2).
+		Width(max(boxW-2, 1)).
 		Render(strings.Join(lines, "\n"))
 
-	if w < 10 || h < 6 {
+	if w < 10 || h < 6 || lipgloss.Width(box) > w || lipgloss.Height(box) > h {
 		return lipgloss.NewStyle().MaxWidth(w).MaxHeight(h).Render(box)
 	}
 	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, box)

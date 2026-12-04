@@ -14,10 +14,12 @@ package i18n
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +29,13 @@ import (
 
 // Fallback is the language used when a key is missing in the current one.
 const Fallback = "en"
+
+const (
+	// maxLocaleFileBytes caps how large a single user locale JSON file may be.
+	maxLocaleFileBytes = 256 << 10
+	// maxLocaleFiles caps the total number of user locale JSON files loaded.
+	maxLocaleFiles = 64
+)
 
 type entry struct {
 	text   string
@@ -74,26 +83,8 @@ func Load(sources ...fs.FS) (*Catalog, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", f, err)
 			}
-			raw := map[string]json.RawMessage{}
-			if err := json.Unmarshal(b, &raw); err != nil {
-				return nil, fmt.Errorf("%s: %w", f, err)
-			}
-			m := c.langs[code]
-			if m == nil {
-				m = map[string]entry{}
-				c.langs[code] = m
-			}
-			for k, v := range raw {
-				var s string
-				if json.Unmarshal(v, &s) == nil {
-					m[k] = entry{text: s}
-					continue
-				}
-				var p map[string]string
-				if err := json.Unmarshal(v, &p); err != nil || p["other"] == "" {
-					return nil, fmt.Errorf("%s: key %q must be a string or an object with \"other\"", f, k)
-				}
-				m[k] = entry{plural: p}
+			if err := mergeJSON(c, code, f, b); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -101,6 +92,80 @@ func Load(sources ...fs.FS) (*Catalog, error) {
 		return nil, fmt.Errorf("i18n: missing %q catalog", Fallback)
 	}
 	return c, nil
+}
+
+func mergeJSON(c *Catalog, code, label string, b []byte) error {
+	raw := map[string]json.RawMessage{}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
+	m := c.langs[code]
+	if m == nil {
+		m = map[string]entry{}
+		c.langs[code] = m
+	}
+	for k, v := range raw {
+		var s string
+		if json.Unmarshal(v, &s) == nil {
+			m[k] = entry{text: s}
+			continue
+		}
+		var p map[string]string
+		if err := json.Unmarshal(v, &p); err != nil || p["other"] == "" {
+			return fmt.Errorf("%s: key %q must be a string or an object with \"other\"", label, k)
+		}
+		m[k] = entry{plural: p}
+	}
+	return nil
+}
+
+// loadUserDir merges regular <userDir>/<lang>/*.json files into c without
+// following symlinks, without blocking on FIFOs, and within size/count caps.
+func loadUserDir(c *Catalog, userDir string) error {
+	fi, err := os.Lstat(userDir)
+	if err != nil || !fi.IsDir() || fi.Mode()&fs.ModeSymlink != 0 {
+		return nil
+	}
+	langDirs, err := os.ReadDir(userDir)
+	if err != nil {
+		return nil
+	}
+	loaded := 0
+	for _, de := range langDirs {
+		if de.Type()&fs.ModeSymlink != 0 || !de.IsDir() {
+			continue
+		}
+		code := de.Name()
+		if !validCode(code) {
+			continue
+		}
+		langPath := filepath.Join(userDir, code)
+		files, err := os.ReadDir(langPath)
+		if err != nil {
+			continue
+		}
+		for _, fe := range files {
+			if fe.Type()&fs.ModeSymlink != 0 || fe.IsDir() || !strings.HasSuffix(fe.Name(), ".json") {
+				continue
+			}
+			if loaded >= maxLocaleFiles {
+				return nil
+			}
+			full := filepath.Join(langPath, fe.Name())
+			b, err := readRegularFile(full, maxLocaleFileBytes)
+			if err != nil {
+				if errors.Is(err, errNotRegular) || errors.Is(err, errFileTooLarge) || errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				return fmt.Errorf("%s/%s: %w", code, fe.Name(), err)
+			}
+			loaded++
+			if err := mergeJSON(c, code, code+"/"+fe.Name(), b); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // validCode accepts language tags such as "en", "pt-BR", "zh-Hant".
@@ -129,15 +194,14 @@ func Use(c *Catalog) {
 // Init loads the built-in catalogs plus the optional user directory and
 // selects language (a code, or "" / "auto" for the environment's language).
 func Init(builtin fs.FS, userDir string, language string) error {
-	sources := []fs.FS{builtin}
-	if userDir != "" {
-		if fi, err := os.Stat(userDir); err == nil && fi.IsDir() {
-			sources = append(sources, os.DirFS(userDir))
-		}
-	}
-	c, err := Load(sources...)
+	c, err := Load(builtin)
 	if err != nil {
 		return err
+	}
+	if userDir != "" {
+		if err := loadUserDir(c, userDir); err != nil {
+			return err
+		}
 	}
 	Use(c)
 	if language == "" || language == "auto" {

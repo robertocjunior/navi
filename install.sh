@@ -33,8 +33,14 @@ esac
 asset="navi_linux_${arch}.tar.gz"
 case "$VERSION" in
   latest) base="https://github.com/$REPO/releases/latest/download" ;;
-  v*) base="https://github.com/$REPO/releases/download/$VERSION" ;;
-  *) fail "NAVI_VERSION must start with v (e.g. v0.1.0)" ;;
+  *"
+"*) fail "NAVI_VERSION must match vX.Y.Z (e.g. v0.1.0)" ;;
+  *)
+    if ! printf '%s\n' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+      fail "NAVI_VERSION must match vX.Y.Z (e.g. v0.1.0)"
+    fi
+    base="https://github.com/$REPO/releases/download/$VERSION"
+    ;;
 esac
 
 # ---- tools ------------------------------------------------------------------
@@ -74,9 +80,11 @@ tar -xzf "$tmp/$asset" -C "$tmp" navi || fail "invalid archive"
 mkdir -p "$INSTALL_DIR"
 # Copy to a temporary name in the same folder and swap it in with one mv: never
 # leaves a partial binary, and replaces an old symlink instead of following it.
-cp "$tmp/navi" "$INSTALL_DIR/.navi.tmp.$$"
-chmod 0755 "$INSTALL_DIR/.navi.tmp.$$"
-mv -f "$INSTALL_DIR/.navi.tmp.$$" "$INSTALL_DIR/navi"
+tmp_bin="$(mktemp "$INSTALL_DIR/.navi.tmp.XXXXXX")"
+trap 'rm -rf "$tmp" "$tmp_bin"' EXIT INT TERM
+cp "$tmp/navi" "$tmp_bin"
+chmod 0755 "$tmp_bin"
+mv -f "$tmp_bin" "$INSTALL_DIR/navi"
 
 info "installed: $INSTALL_DIR/navi ($("$INSTALL_DIR/navi" --version 2>/dev/null || echo "$VERSION"))"
 

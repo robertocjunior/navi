@@ -83,3 +83,42 @@ func TestNormalizePinsCapsMaxPinsAndRejectsControlAndBidi(t *testing.T) {
 		t.Fatalf("expected NormalizePins capped at %d, got %d", MaxPins, len(got))
 	}
 }
+
+func TestWriteLastDirRejectsUnsafeAndRelativePaths(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "last_dir")
+	bad := []string{
+		"relative/dir",
+		"",
+		"/tmp/\x1b[31mred",
+		"/tmp/bell\x07dir",
+		"/tmp/newline\ndir",
+		"/tmp/bidi\u202edir",
+		"/tmp/zw\u200bdir",
+	}
+	for _, dir := range bad {
+		if err := WriteLastDir(p, dir); !errors.Is(err, os.ErrInvalid) {
+			t.Errorf("WriteLastDir(%q) = %v, want os.ErrInvalid", dir, err)
+		}
+	}
+}
+
+func TestWriteAtomicTightensExistingDirPerms(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "cfg")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "config.json")
+	if err := Save(p, Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		t.Errorf("config dir mode = %o, want 0700 (no group/other bits)", fi.Mode().Perm())
+	}
+}
